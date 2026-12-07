@@ -1,0 +1,101 @@
+{
+  "_resourceType": "scene",
+  "id": "ba0fd5c9-ed90-5aa1-a678-d0bf10a63cfa",
+  "_index": 0,
+  "type": "TOPDOWN",
+  "name": "Yook",
+  "symbol": "scene_titre",
+  "x": 60,
+  "y": 90,
+  "width": 20,
+  "height": 28,
+  "backgroundId": "e56a6059-1c4a-5fde-b0e9-9baba154c9ac",
+  "tilesetId": "",
+  "colorModeOverride": "none",
+  "paletteIds": [
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "a2d5d458-ceef-524d-bc24-32144d0382cd",
+    "83198751-3229-5f27-8839-6157e27c78c7",
+    "c8f59721-466b-5d5e-97e0-fbaf4e7de0b4",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42"
+  ],
+  "spritePaletteIds": [
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4"
+  ],
+  "autoFadeSpeed": null,
+  "script": [
+    {
+      "id": "fc273fd3-c54a-4a59-a714-91403256caa9",
+      "command": "EVENT_ACTOR_HIDE",
+      "args": {
+        "actorId": "player"
+      }
+    },
+    {
+      "id": "61769fc0-61af-5d5b-9bc5-9d0546002d51",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl b_title_init, _title_init\nVM_CALL_NATIVE b_title_init, _title_init",
+        "__name": "Ouvrir Yook",
+        "references": [
+          {
+            "type": "variable",
+            "id": "1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "f85ebc06-f757-4999-9522-96cf4d67d7ff",
+      "command": "EVENT_FADE_IN",
+      "args": {
+        "speed": "0"
+      }
+    },
+    {
+      "id": "beb30fcd-47e9-5bb2-bd8d-5d58bd02f537",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl _menu_destination\nyook_frame$:\nVM_IDLE\n.globl b_title_tick, _title_tick\nVM_CALL_NATIVE b_title_tick, _title_tick\nVM_GET_UINT8 VAR_NAVIGATION, _menu_destination\nVM_IF_CONST .EQ, VAR_NAVIGATION, 0, yook_frame$, 0",
+        "__name": "Animer les cuisiniers et attendre Start",
+        "references": [
+          {
+            "type": "variable",
+            "id": "2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "e72668b6-317d-509a-9c91-aad4f06eefeb",
+      "command": "EVENT_SWITCH_SCENE",
+      "args": {
+        "sceneId": "b5693e0e-b045-5f7e-b963-ca31866b05b6",
+        "x": {
+          "type": "number",
+          "value": 0
+        },
+        "y": {
+          "type": "number",
+          "value": 0
+        },
+        "direction": "up",
+        "fadeSpeed": "0"
+      }
+    }
+  ],
+  "playerHit1Script": [],
+  "playerHit2Script": [],
+  "playerHit3Script": [],
+  "collisions": ""
+}

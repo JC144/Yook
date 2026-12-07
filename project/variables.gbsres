@@ -1,0 +1,21 @@
+{
+  "_resourceType": "variables",
+  "variables": [
+    {
+      "id": "0",
+      "name": "Victoire",
+      "symbol": "var_victoire"
+    },
+    {
+      "id": "1",
+      "name": "Étoiles",
+      "symbol": "var_etoiles"
+    },
+    {
+      "id": "2",
+      "name": "Navigation",
+      "symbol": "var_navigation"
+    }
+  ],
+  "constants": []
+}

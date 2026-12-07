@@ -1,0 +1,136 @@
+{
+  "_resourceType": "scene",
+  "id": "b034a4f4-1080-58f7-b86b-8132e9c670b3",
+  "_index": 2,
+  "type": "TOPDOWN",
+  "name": "Service réussi !",
+  "symbol": "scene_victoire",
+  "x": 510,
+  "y": 25,
+  "width": 20,
+  "height": 21,
+  "backgroundId": "683a988e-5993-5f5c-a527-0ddb2e74ec74",
+  "tilesetId": "",
+  "colorModeOverride": "none",
+  "paletteIds": [
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "a2d5d458-ceef-524d-bc24-32144d0382cd",
+    "83198751-3229-5f27-8839-6157e27c78c7",
+    "c8f59721-466b-5d5e-97e0-fbaf4e7de0b4",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42"
+  ],
+  "spritePaletteIds": [
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4"
+  ],
+  "autoFadeSpeed": null,
+  "script": [
+    {
+      "id": "8f205024-b345-4c9f-bebc-d79e7c201004",
+      "command": "EVENT_ACTOR_HIDE",
+      "args": {
+        "actorId": "player"
+      }
+    },
+    {
+      "id": "12aca296-9b89-4812-8c86-1ee9b31f5c93",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl b_service_result, _service_result\nVM_CALL_NATIVE b_service_result, _service_result",
+        "__name": "Afficher les livraisons et le temps",
+        "references": []
+      }
+    },
+    {
+      "id": "81428ee5-8877-413f-a9ed-c45994671b7e",
+      "command": "EVENT_FADE_IN",
+      "args": {
+        "speed": "0"
+      }
+    },
+    {
+      "id": "46647666-ce2f-511b-9ff2-49b4881fba8a",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl _menu_destination\nyook_frame$:\nVM_IDLE\n.globl b_result_tick, _result_tick\nVM_CALL_NATIVE b_result_tick, _result_tick\nVM_GET_UINT8 VAR_NAVIGATION, _menu_destination\nVM_IF_CONST .EQ, VAR_NAVIGATION, 0, yook_frame$, 0",
+        "__name": "Rejouer ou choisir un niveau",
+        "references": [
+          {
+            "type": "variable",
+            "id": "2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "48ef1c14-02fb-578b-b08b-347ccd7798d4",
+      "command": "EVENT_IF",
+      "args": {
+        "condition": {
+          "type": "eq",
+          "valueA": {
+            "type": "variable",
+            "value": "2"
+          },
+          "valueB": {
+            "type": "number",
+            "value": 1
+          }
+        }
+      },
+      "children": {
+        "true": [
+          {
+            "id": "6e083f79-0ab7-513d-bbca-6c6cbb4be74b",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "e6563433-9a64-5016-a8b3-d187a0e4c57e",
+              "x": {
+                "type": "number",
+                "value": 8
+              },
+              "y": {
+                "type": "number",
+                "value": 10
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ],
+        "false": [
+          {
+            "id": "eb858d16-3ff9-5771-b7f1-0896208f0fb2",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "b5693e0e-b045-5f7e-b963-ca31866b05b6",
+              "x": {
+                "type": "number",
+                "value": 0
+              },
+              "y": {
+                "type": "number",
+                "value": 0
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "playerHit1Script": [],
+  "playerHit2Script": [],
+  "playerHit3Script": [],
+  "collisions": ""
+}

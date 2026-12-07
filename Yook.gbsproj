@@ -1,0 +1,8 @@
+{
+  "_resourceType": "project",
+  "name": "Yook",
+  "author": "",
+  "notes": "Jeu de cuisine solo pour Game Boy Color. Terminez les services pour ouvrir le restaurant suivant.",
+  "_version": "4.2.0",
+  "_release": "10"
+}

@@ -1,0 +1,13 @@
+{
+  "_resourceType": "background",
+  "id": "abf1ff6b-8b37-5e44-bec4-0e1e5c16672b",
+  "name": "depart",
+  "symbol": "bg_depart",
+  "tileColors": "001a4+",
+  "filename": "depart.png",
+  "width": 20,
+  "height": 21,
+  "imageWidth": 160,
+  "imageHeight": 168,
+  "autoColor": false
+}

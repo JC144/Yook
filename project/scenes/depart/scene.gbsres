@@ -1,0 +1,136 @@
+{
+  "_resourceType": "scene",
+  "id": "5177c583-de19-508f-9330-af2816ff7c5f",
+  "_index": 3,
+  "type": "TOPDOWN",
+  "name": "Temps écoulé",
+  "symbol": "scene_depart",
+  "x": 510,
+  "y": 240,
+  "width": 20,
+  "height": 21,
+  "backgroundId": "abf1ff6b-8b37-5e44-bec4-0e1e5c16672b",
+  "tilesetId": "",
+  "colorModeOverride": "none",
+  "paletteIds": [
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "a2d5d458-ceef-524d-bc24-32144d0382cd",
+    "83198751-3229-5f27-8839-6157e27c78c7",
+    "c8f59721-466b-5d5e-97e0-fbaf4e7de0b4",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42"
+  ],
+  "spritePaletteIds": [
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4"
+  ],
+  "autoFadeSpeed": null,
+  "script": [
+    {
+      "id": "8663b561-551e-4ed3-b2cd-ad8685096304",
+      "command": "EVENT_ACTOR_HIDE",
+      "args": {
+        "actorId": "player"
+      }
+    },
+    {
+      "id": "52401771-051a-4a0d-97ac-8b514ed18bc1",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl b_service_result, _service_result\nVM_CALL_NATIVE b_service_result, _service_result",
+        "__name": "Afficher les livraisons et le temps",
+        "references": []
+      }
+    },
+    {
+      "id": "8dde876d-bcfe-4e5d-aeb3-e2d9d15fff0c",
+      "command": "EVENT_FADE_IN",
+      "args": {
+        "speed": "0"
+      }
+    },
+    {
+      "id": "9970ad8b-9e1d-5714-af2f-afd1d4d5ac1a",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl _menu_destination\nyook_frame$:\nVM_IDLE\n.globl b_result_tick, _result_tick\nVM_CALL_NATIVE b_result_tick, _result_tick\nVM_GET_UINT8 VAR_NAVIGATION, _menu_destination\nVM_IF_CONST .EQ, VAR_NAVIGATION, 0, yook_frame$, 0",
+        "__name": "Rejouer ou choisir un niveau",
+        "references": [
+          {
+            "type": "variable",
+            "id": "2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "da2e341b-bce3-59e8-a9e1-1b09ea0db809",
+      "command": "EVENT_IF",
+      "args": {
+        "condition": {
+          "type": "eq",
+          "valueA": {
+            "type": "variable",
+            "value": "2"
+          },
+          "valueB": {
+            "type": "number",
+            "value": 1
+          }
+        }
+      },
+      "children": {
+        "true": [
+          {
+            "id": "a0e2638f-5b73-5346-82eb-47e1f36be746",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "e6563433-9a64-5016-a8b3-d187a0e4c57e",
+              "x": {
+                "type": "number",
+                "value": 8
+              },
+              "y": {
+                "type": "number",
+                "value": 10
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ],
+        "false": [
+          {
+            "id": "e5fb5074-422b-5d8f-a8f7-641d65c019d9",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "b5693e0e-b045-5f7e-b963-ca31866b05b6",
+              "x": {
+                "type": "number",
+                "value": 0
+              },
+              "y": {
+                "type": "number",
+                "value": 0
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "playerHit1Script": [],
+  "playerHit2Script": [],
+  "playerHit3Script": [],
+  "collisions": ""
+}

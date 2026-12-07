@@ -1,0 +1,124 @@
+{
+  "_resourceType": "scene",
+  "id": "e6563433-9a64-5016-a8b3-d187a0e4c57e",
+  "_index": 1,
+  "type": "TOPDOWN",
+  "name": "Cuisine du phare",
+  "symbol": "scene_cuisine",
+  "x": 280,
+  "y": 90,
+  "width": 20,
+  "height": 31,
+  "backgroundId": "0e9f4d38-cfb1-5064-ade8-9871183c4776",
+  "tilesetId": "",
+  "colorModeOverride": "none",
+  "paletteIds": [
+    "8b6b4d66-b7a0-5248-93c7-795a9ac08286",
+    "5e09b9db-55a7-5659-986c-e2ef7a26140e",
+    "b0df8269-6aed-59ff-8c90-ef29c9c728cd",
+    "85c798c7-6214-5070-ac56-a5e34be8b839",
+    "240b6954-d4d2-5243-bf72-93892378056e",
+    "deaabfba-dc58-5d4b-adcd-071d0d07323e",
+    "bcf9958c-e328-5835-af0b-637f78f65fe3",
+    "f9f35d57-82f4-5c33-a80e-a251de3fa55e"
+  ],
+  "spritePaletteIds": [
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4"
+  ],
+  "autoFadeSpeed": null,
+  "script": [
+    {
+      "id": "a0e50b05-d51d-41ed-bc53-41341916b312",
+      "command": "EVENT_ACTOR_SHOW",
+      "args": {
+        "actorId": "player"
+      }
+    },
+    {
+      "id": "d3730625-32a8-43aa-8f7f-7ccafeffd83a",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl b_service_init, _service_init\nVM_CALL_NATIVE b_service_init, _service_init",
+        "__name": "Ouvrir la cuisine",
+        "references": []
+      }
+    },
+    {
+      "id": "cb61f57c-8a1a-4925-9eb0-502864101763",
+      "command": "EVENT_FADE_IN",
+      "args": {
+        "speed": "0"
+      }
+    },
+    {
+      "id": "c83a5090-3077-4157-9819-a29ba050bffe",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl _service_finished, _service_won\nphare_frame$:\nVM_IDLE\n.globl b_service_tick, _service_tick\nVM_CALL_NATIVE b_service_tick, _service_tick\nVM_GET_UINT8 VAR_VICTOIRE, _service_finished\nVM_IF_CONST .EQ, VAR_VICTOIRE, 0, phare_frame$, 0\nVM_GET_UINT8 VAR_VICTOIRE, _service_won",
+        "__name": "Jouer jusqu'à la fin du service",
+        "references": []
+      }
+    },
+    {
+      "id": "060b69f3-b3d9-40e5-ba74-625cd5c5c570",
+      "command": "EVENT_IF",
+      "args": {
+        "condition": {
+          "type": "variable",
+          "value": "0"
+        }
+      },
+      "children": {
+        "true": [
+          {
+            "id": "5d6e713c-aa1a-4855-9c82-cb84cd24b521",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "b034a4f4-1080-58f7-b86b-8132e9c670b3",
+              "x": {
+                "type": "number",
+                "value": 0
+              },
+              "y": {
+                "type": "number",
+                "value": 0
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ],
+        "false": [
+          {
+            "id": "60c2bab2-b87b-432b-8d07-eb8cb8309f5d",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "5177c583-de19-508f-9330-af2816ff7c5f",
+              "x": {
+                "type": "number",
+                "value": 0
+              },
+              "y": {
+                "type": "number",
+                "value": 0
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "playerHit1Script": [],
+  "playerHit2Script": [],
+  "playerHit3Script": [],
+  "collisions": "0f2a+0010+0f4+0010+0f4+0010+0f4+0010+0f4+006+0f4+006+0f4+006+0f4+006+0f4+0010+0f4+0010+0f4+0010+0f4+0010+0f2a+00154+"
+}

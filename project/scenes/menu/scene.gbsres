@@ -1,0 +1,136 @@
+{
+  "_resourceType": "scene",
+  "id": "b5693e0e-b045-5f7e-b963-ca31866b05b6",
+  "_index": 4,
+  "type": "TOPDOWN",
+  "name": "Menu de Yook",
+  "symbol": "scene_menu",
+  "x": 65,
+  "y": 330,
+  "width": 20,
+  "height": 46,
+  "backgroundId": "8f74e63d-1dbd-5282-93af-3eb7dc16764c",
+  "tilesetId": "",
+  "colorModeOverride": "none",
+  "paletteIds": [
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "a2d5d458-ceef-524d-bc24-32144d0382cd",
+    "83198751-3229-5f27-8839-6157e27c78c7",
+    "c8f59721-466b-5d5e-97e0-fbaf4e7de0b4",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42",
+    "dd3fe759-b4e1-5f9e-ab8b-beca92a50d42"
+  ],
+  "spritePaletteIds": [
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4"
+  ],
+  "autoFadeSpeed": null,
+  "script": [
+    {
+      "id": "d7245c3e-81b1-5885-8e20-91afad5b36b4",
+      "command": "EVENT_ACTOR_HIDE",
+      "args": {
+        "actorId": "player"
+      }
+    },
+    {
+      "id": "2de05f46-19b2-5b55-adf2-50eaa16880e0",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl b_menu_init, _menu_init\nVM_CALL_NATIVE b_menu_init, _menu_init",
+        "__name": "Afficher la sélection",
+        "references": []
+      }
+    },
+    {
+      "id": "3249d114-03a9-528b-bfb1-cdd5ed2cffd6",
+      "command": "EVENT_FADE_IN",
+      "args": {
+        "speed": "0"
+      }
+    },
+    {
+      "id": "5cdad1dd-180a-5905-994f-c41b77f7be8c",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl _menu_destination\nyook_frame$:\nVM_IDLE\n.globl b_menu_tick, _menu_tick\nVM_CALL_NATIVE b_menu_tick, _menu_tick\nVM_GET_UINT8 VAR_NAVIGATION, _menu_destination\nVM_IF_CONST .EQ, VAR_NAVIGATION, 0, yook_frame$, 0",
+        "__name": "Parcourir les choix",
+        "references": [
+          {
+            "type": "variable",
+            "id": "2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "008fba54-b35b-5881-ae87-d7d47f910199",
+      "command": "EVENT_IF",
+      "args": {
+        "condition": {
+          "type": "eq",
+          "valueA": {
+            "type": "variable",
+            "value": "2"
+          },
+          "valueB": {
+            "type": "number",
+            "value": 1
+          }
+        }
+      },
+      "children": {
+        "true": [
+          {
+            "id": "71029f24-8097-574f-a6ad-10acf9251fd4",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "e6563433-9a64-5016-a8b3-d187a0e4c57e",
+              "x": {
+                "type": "number",
+                "value": 8
+              },
+              "y": {
+                "type": "number",
+                "value": 10
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ],
+        "false": [
+          {
+            "id": "381c79f0-4527-59a5-8f01-b67fa08bec5b",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "ba0fd5c9-ed90-5aa1-a678-d0bf10a63cfa",
+              "x": {
+                "type": "number",
+                "value": 0
+              },
+              "y": {
+                "type": "number",
+                "value": 0
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "playerHit1Script": [],
+  "playerHit2Script": [],
+  "playerHit3Script": [],
+  "collisions": ""
+}
