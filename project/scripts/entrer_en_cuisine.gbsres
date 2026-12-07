@@ -1,0 +1,121 @@
+{
+  "_resourceType": "script",
+  "id": "be751e62-58b9-572e-a037-6e00788aeb10",
+  "name": "Entrer dans le restaurant",
+  "symbol": "script_entrer_en_cuisine",
+  "description": "",
+  "variables": {},
+  "actors": {},
+  "script": [
+    {
+      "id": "79b9291d-93bf-5b3b-93b6-e010da6494c8",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl _restaurant\nVM_GET_UINT8 VAR_NAVIGATION, _restaurant",
+        "references": [
+          {
+            "type": "variable",
+            "id": "2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "97ecba17-d66f-5a15-b27a-0e7946c57983",
+      "command": "EVENT_IF",
+      "args": {
+        "condition": {
+          "type": "eq",
+          "valueA": {
+            "type": "variable",
+            "value": "2"
+          },
+          "valueB": {
+            "type": "number",
+            "value": 3
+          }
+        }
+      },
+      "children": {
+        "true": [
+          {
+            "id": "2fdcd212-67f3-5527-8b28-df722376936d",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "ac18866b-158b-50e8-b48d-3d3e0780c41a",
+              "x": {
+                "type": "number",
+                "value": 8
+              },
+              "y": {
+                "type": "number",
+                "value": 6
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ],
+        "false": [
+          {
+            "id": "7a36e5e5-61d8-5f41-a1ca-71df090af94d",
+            "command": "EVENT_IF",
+            "args": {
+              "condition": {
+                "type": "eq",
+                "valueA": {
+                  "type": "variable",
+                  "value": "2"
+                },
+                "valueB": {
+                  "type": "number",
+                  "value": 2
+                }
+              }
+            },
+            "children": {
+              "true": [
+                {
+                  "id": "34c1ee0a-565b-5bbc-92b5-765681a36e30",
+                  "command": "EVENT_SWITCH_SCENE",
+                  "args": {
+                    "sceneId": "13eaf8fd-9f6a-5a1c-873e-b3fd1ed57e73",
+                    "x": {
+                      "type": "number",
+                      "value": 8
+                    },
+                    "y": {
+                      "type": "number",
+                      "value": 10
+                    },
+                    "direction": "up",
+                    "fadeSpeed": "0"
+                  }
+                }
+              ],
+              "false": [
+                {
+                  "id": "e379fa7b-913c-5e78-aede-6ae46b78e421",
+                  "command": "EVENT_SWITCH_SCENE",
+                  "args": {
+                    "sceneId": "e6563433-9a64-5016-a8b3-d187a0e4c57e",
+                    "x": {
+                      "type": "number",
+                      "value": 8
+                    },
+                    "y": {
+                      "type": "number",
+                      "value": 10
+                    },
+                    "direction": "up",
+                    "fadeSpeed": "0"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

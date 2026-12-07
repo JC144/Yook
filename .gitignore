@@ -1,2 +1,7 @@
-/.tools
+/.tools/*
+!/.tools/draw_art.py
+!/.tools/menu_art.py
+!/.tools/restaurant_art.py
+!/.tools/check_campaign.py
+!/.tools/check_service.py
 /build

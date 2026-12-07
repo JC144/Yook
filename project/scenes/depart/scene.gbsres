@@ -90,20 +90,10 @@
       "children": {
         "true": [
           {
-            "id": "a0e2638f-5b73-5346-82eb-47e1f36be746",
-            "command": "EVENT_SWITCH_SCENE",
+            "id": "10325c1b-393e-5e18-8521-d988da3a9e4e",
+            "command": "EVENT_CALL_CUSTOM_EVENT",
             "args": {
-              "sceneId": "e6563433-9a64-5016-a8b3-d187a0e4c57e",
-              "x": {
-                "type": "number",
-                "value": 8
-              },
-              "y": {
-                "type": "number",
-                "value": 10
-              },
-              "direction": "up",
-              "fadeSpeed": "0"
+              "customEventId": "be751e62-58b9-572e-a037-6e00788aeb10"
             }
           }
         ],

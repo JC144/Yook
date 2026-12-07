@@ -3,7 +3,8 @@
 
 #include <gbdk/platform.h>
 
-// Both input handlers consume the frame while their menu is in use.
+enum kitchen_action { CONTINUE_SERVICE, PAUSE_SERVICE, LEAVE_SERVICE };
+
 UBYTE recipe_book_input(void) BANKED;
 UBYTE kitchen_menu_input(void) BANKED;
 void kitchen_menu_close(void) BANKED;

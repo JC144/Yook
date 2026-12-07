@@ -1,0 +1,123 @@
+{
+  "_resourceType": "script",
+  "id": "642da163-4190-5e9b-925f-dd82c972b4e5",
+  "name": "Jouer le service",
+  "symbol": "script_service",
+  "description": "",
+  "variables": {},
+  "actors": {},
+  "script": [
+    {
+      "id": "a0e50b05-d51d-41ed-bc53-41341916b312",
+      "command": "EVENT_ACTOR_SHOW",
+      "args": {
+        "actorId": "player"
+      }
+    },
+    {
+      "id": "d3730625-32a8-43aa-8f7f-7ccafeffd83a",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl b_service_init, _service_init\nVM_CALL_NATIVE b_service_init, _service_init",
+        "__name": "Ouvrir la cuisine",
+        "references": []
+      }
+    },
+    {
+      "id": "cb61f57c-8a1a-4925-9eb0-502864101763",
+      "command": "EVENT_FADE_IN",
+      "args": {
+        "speed": "0"
+      }
+    },
+    {
+      "id": "c83a5090-3077-4157-9819-a29ba050bffe",
+      "command": "EVENT_GBVM_SCRIPT",
+      "args": {
+        "script": ".globl _service_state\nphare_frame$:\nVM_IDLE\n.globl b_service_tick, _service_tick\nVM_CALL_NATIVE b_service_tick, _service_tick\nVM_GET_UINT8 VAR_NAVIGATION, _service_state\nVM_IF_CONST .EQ, VAR_NAVIGATION, 0, phare_frame$, 0",
+        "__name": "Jouer jusqu'à la fin du service",
+        "references": [
+          {
+            "type": "variable",
+            "id": "2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "060b69f3-b3d9-40e5-ba74-625cd5c5c570",
+      "command": "EVENT_SWITCH",
+      "args": {
+        "variable": "2",
+        "choices": 2,
+        "value0": {
+          "type": "number",
+          "value": 1
+        },
+        "value1": {
+          "type": "number",
+          "value": 3
+        }
+      },
+      "children": {
+        "true0": [
+          {
+            "id": "5d6e713c-aa1a-4855-9c82-cb84cd24b521",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "b034a4f4-1080-58f7-b86b-8132e9c670b3",
+              "x": {
+                "type": "number",
+                "value": 0
+              },
+              "y": {
+                "type": "number",
+                "value": 0
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ],
+        "true1": [
+          {
+            "id": "a03bf0f2-4c44-4c2b-84e2-ef20a201bc33",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "b5693e0e-b045-5f7e-b963-ca31866b05b6",
+              "x": {
+                "type": "number",
+                "value": 0
+              },
+              "y": {
+                "type": "number",
+                "value": 0
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ],
+        "false": [
+          {
+            "id": "60c2bab2-b87b-432b-8d07-eb8cb8309f5d",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "5177c583-de19-508f-9330-af2816ff7c5f",
+              "x": {
+                "type": "number",
+                "value": 0
+              },
+              "y": {
+                "type": "number",
+                "value": 0
+              },
+              "direction": "up",
+              "fadeSpeed": "0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

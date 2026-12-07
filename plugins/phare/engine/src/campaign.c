@@ -5,12 +5,11 @@
 #include "kitchen_menu.h"
 #include "screen_tiles.h"
 #include "input.h"
-#include "load_save.h"
-#include "vm.h"
-#include "data/game_globals.h"
 
-#define RESTAURANTS 2
 #define LEVELS 3
+
+// The menu follows this order. Restaurant IDs remain the keys for scenes and saved medals.
+static const UBYTE campaign_order[RESTAURANTS] = {FAST_FOOD, FOOD_TRUCK, PHARE, HALLES};
 
 // Service length, inclusive elapsed-time medals, and the kitchen's actual order queue.
 static const service_level_t levels[RESTAURANTS][LEVELS] = {
@@ -19,7 +18,13 @@ static const service_level_t levels[RESTAURANTS][LEVELS] = {
      {125, 85, 105, 7, {SOUP,SOUP,SALAD,SOUP,SALAD,SALAD,SOUP}}},
     {{100, 60, 80, 6, {SALAD,SALAD,SOUP,SALAD,SOUP,SALAD}},
      {110, 75, 95, 7, {SOUP,SALAD,SALAD,SALAD,SOUP,SALAD,SOUP}},
-     {135, 95, 115, 8, {SOUP,SOUP,SALAD,SALAD,SOUP,SALAD,SOUP,SALAD}}}
+     {135, 95, 115, 8, {SOUP,SOUP,SALAD,SALAD,SOUP,SALAD,SOUP,SALAD}}},
+    {{110, 75, 95, 5, {BURGER,SIDE_SALAD,BURGER,SIDE_SALAD,BURGER}},
+     {125, 85, 105, 6, {SIDE_SALAD,BURGER,BURGER,SIDE_SALAD,SIDE_SALAD,BURGER}},
+     {145, 105, 125, 8, {BURGER,BURGER,SIDE_SALAD,BURGER,SIDE_SALAD,SIDE_SALAD,BURGER,BURGER}}},
+    {{75, 44, 60, 5, {HOT_PANINI,WAFFLE,HOT_PANINI,WAFFLE,HOT_PANINI}},
+     {85, 55, 70, 6, {WAFFLE,HOT_PANINI,WAFFLE,WAFFLE,HOT_PANINI,WAFFLE}},
+     {100, 68, 84, 8, {HOT_PANINI,WAFFLE,WAFFLE,HOT_PANINI,HOT_PANINI,WAFFLE,HOT_PANINI,WAFFLE}}}
 };
 
 enum page { MAIN_MENU, RESTAURANT, LEVEL, SETTINGS, ERASE_CONFIRM };
@@ -29,36 +34,61 @@ enum destination { STAY, ACCEPT, BACK };
 
 UBYTE menu_destination, restaurant, earned_stars;
 service_level_t active_level;
-static UBYTE page, main_item, level, confirm_erase, just_erased;
+static UBYTE page, main_item, restaurant_index, level, confirm_erase, just_erased;
 static UBYTE reveal_time, pulse_time;
 
-static UBYTE stars_at(UBYTE place, UBYTE stage) {
-    return (VM_GLOBAL(VAR_ETOILES) >> (2 * (place * LEVELS + stage))) & 3;
+// Slot zero starts at A000. Keep campaign medals independent of GB Studio's
+// per-build signature, which changes when scenes or scripts are edited.
+typedef struct { UINT32 signature; UBYTE stars[RESTAURANTS]; } campaign_save_t;
+#define CAMPAIGN_SAVE ((volatile campaign_save_t *)0xA000u)
+#define MEDAL_SIGNATURE 0x314B4F59UL
+static UBYTE best[RESTAURANTS]; // Three 2-bit scores per restaurant.
+
+static void load_medals(void) {
+    SWITCH_RAM(0);
+    for (UBYTE i = 0; i < RESTAURANTS; i++)
+        best[i] = CAMPAIGN_SAVE->signature == MEDAL_SIGNATURE ? CAMPAIGN_SAVE->stars[i] : 0;
+    // Released six-level ROM: GB Studio slot header (9 bytes), then globals.
+    if (CAMPAIGN_SAVE->signature == 0x85F1669DUL) {
+        UWORD previous = *(volatile UWORD *)0xA00Bu;
+        best[PHARE] = previous & 63;
+        best[HALLES] = (previous >> 6) & 63;
+    }
 }
 
-static UBYTE restaurant_open(void) {
-    for (UBYTE place = 0; place < restaurant; place++)
+static void save_medals(void) {
+    SWITCH_RAM(0);
+    for (UBYTE i = 0; i < RESTAURANTS; i++) CAMPAIGN_SAVE->stars[i] = best[i];
+    CAMPAIGN_SAVE->signature = MEDAL_SIGNATURE;
+}
+
+static UBYTE stars_at(UBYTE place, UBYTE stage) {
+    return (best[place] >> (2 * stage)) & 3;
+}
+
+static UBYTE missing_prerequisite(void) {
+    for (UBYTE i = restaurant_index; i > 0; i--) {
+        UBYTE place = campaign_order[i-1];
         for (UBYTE stage = 0; stage < LEVELS; stage++)
-            if (!stars_at(place, stage)) return FALSE;
-    return TRUE;
+            if (!stars_at(place, stage)) return place;
+    }
+    return RESTAURANTS;
 }
 
 void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED {
     UBYTE elapsed = active_level.seconds - seconds_left + (fraction != 0);
     earned_stars = elapsed <= active_level.three_stars ? 3 : elapsed <= active_level.two_stars ? 2 : 1;
     if (earned_stars > stars_at(restaurant, level)) {
-        UBYTE shift = 2 * (restaurant * LEVELS + level);
-        UWORD mask = (UWORD)3 << shift;
-        VM_GLOBAL(VAR_ETOILES) = (VM_GLOBAL(VAR_ETOILES) & ~mask) | ((UWORD)earned_stars << shift);
-        data_save(0);
+        UBYTE shift = 2 * level;
+        best[restaurant] = (best[restaurant] & ~(3u << shift)) | (earned_stars << shift);
+        save_medals();
     }
 }
 
 void title_init(void) BANKED {
     fixed_camera();
-    VM_GLOBAL(VAR_ETOILES) = 0;
-    data_peek(0, VAR_ETOILES, 1, &VM_GLOBAL(VAR_ETOILES));
-    main_item = restaurant = level = reveal_time = pulse_time = 0;
+    load_medals();
+    main_item = restaurant_index = level = reveal_time = pulse_time = 0;
     page = MAIN_MENU;
     menu_destination = STAY;
 }
@@ -127,6 +157,8 @@ static void level_details(void) {
 }
 
 static void draw_menu(void) {
+    static const char * const names[] = {"LE PHARE", "LES HALLES", "FAST FOOD", "FOOD TRUCK"};
+    static const char * const finish[] = {"TERMINER LE PHARE", "TERMINER LES HALLES", "TERMINER FAST FOOD", "TERMINER FOOD TRUCK"};
     UBYTE icon = BOOK, heading = CAMPAIGN, index = 0, count = 1;
     const char *caption = "";
     const char *header = "MENU";
@@ -142,23 +174,25 @@ static void draw_menu(void) {
             heading = main_item ? OPTIONS : CAMPAIGN;
             icon = main_item ? GEAR : BOOK;
             break;
-        case RESTAURANT:
-            index = restaurant;
+        case RESTAURANT: {
+            index = restaurant_index;
+            restaurant = campaign_order[index];
             count = RESTAURANTS;
             header = "RESTAURANT";
             heading = LE_PHARE+restaurant;
             icon = LIGHTHOUSE+restaurant;
-            if (!restaurant_open()) caption = "TERMINER LE PHARE";
+            UBYTE missing = missing_prerequisite();
+            if (missing != RESTAURANTS) caption = finish[missing];
             break;
+        }
         case LEVEL:
             index = level;
             count = LEVELS;
-            header = restaurant ? "LES HALLES" : "LE PHARE";
+            header = names[restaurant];
             heading = FIRST_LEVEL+level;
             icon = CLOCHE;
             active_level = levels[restaurant][level];
             level_details();
-            center(4,"SELECT RECETTES");
             break;
         case SETTINGS:
             header = "SETTINGS";
@@ -175,8 +209,14 @@ static void draw_menu(void) {
             break;
     }
     center(2,header);
-    stamp((icon%5)*4,18+(icon/5)*4,8,5,4,4);
-    stamp(0,28+heading*2,0,10,20,2);
+    if (page == RESTAURANT && restaurant >= FAST_FOOD) {
+        UBYTE index = restaurant - FAST_FOOD;
+        stamp(index*4,50,8,5,4,4);
+        stamp(0,54+index*2,0,10,20,2);
+    } else {
+        stamp((icon%5)*4,18+(icon/5)*4,8,5,4,4);
+        stamp(0,28+heading*2,0,10,20,2);
+    }
     if (index) stamp(8,22,1,11,1,1);
     if (index+1<count) stamp(9,22,18,11,1,1);
     if (*caption) center(13,caption);
@@ -202,15 +242,16 @@ void menu_tick(void) BANKED {
         switch (page) {
             case MAIN_MENU: page = main_item ? SETTINGS : RESTAURANT; just_erased = FALSE; break;
             case RESTAURANT:
-                if (!restaurant_open()) return;
+                if (missing_prerequisite() != RESTAURANTS) return;
                 page = LEVEL;
                 break;
             case LEVEL: menu_destination = ACCEPT; return;
             case SETTINGS: page = ERASE_CONFIRM; confirm_erase = just_erased = FALSE; break;
             case ERASE_CONFIRM:
                 if (confirm_erase) {
-                    data_clear(0);
-                    VM_GLOBAL(VAR_ETOILES) = restaurant = level = 0;
+                    for (UBYTE i=0; i<RESTAURANTS; i++) best[i] = 0;
+                    save_medals();
+                    restaurant_index = level = 0;
                     just_erased = TRUE;
                 }
                 page = SETTINGS;
@@ -218,7 +259,7 @@ void menu_tick(void) BANKED {
         }
     } else {
         switch (page) {
-            case RESTAURANT: index = &restaurant; count = RESTAURANTS; break;
+            case RESTAURANT: index = &restaurant_index; count = RESTAURANTS; break;
             case LEVEL: index = &level; count = LEVELS; break;
             case ERASE_CONFIRM: index = &confirm_erase; break;
             case SETTINGS: return;

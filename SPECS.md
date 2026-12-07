@@ -4,12 +4,18 @@
 
 Deux cuisiniers apparaissent derrière l’enseigne Yook. Le bouton START pulse sous le titre. Start ouvre le menu principal. À chaque écran, la croix fait défiler un seul choix à la fois. Une flèche indique chaque direction disponible. A valide et B revient à l’écran précédent.
 
-**Campaign** ouvre le choix du restaurant, puis celui du niveau. Le Phare est ouvert dès le début. Les Halles ouvrent une fois les trois services du Phare terminés. Les niveaux d’un restaurant ouvert sont tous accessibles. Chaque fiche affiche le nombre de plats à livrer, la durée du service et les étoiles déjà obtenues.
+**Campaign** ouvre le choix du restaurant, puis celui du niveau. Le Fast-food est ouvert dès le début. Les trois services de chaque restaurant débloquent le suivant, dans l’ordre Fast-food, Food Truck, Le Phare, Les Halles. Les niveaux d’un restaurant ouvert sont tous accessibles. Chaque fiche affiche le nombre de plats à livrer, la durée du service et les étoiles déjà obtenues.
 
 Le tableau indique le temps de réalisation maximal pour chaque note. Tout service terminé dans le temps imparti rapporte au moins une étoile. Seul le meilleur résultat de chaque niveau est conservé sur la cartouche.
 
 | Restaurant | Niveau | Plats | Durée | ★★★ | ★★ |
 |---|---|---:|---:|---:|---:|
+| Fast-food | 1 | 5 | 1 min 50 s | 1 min 15 s | 1 min 35 s |
+| Fast-food | 2 | 6 | 2 min 05 s | 1 min 25 s | 1 min 45 s |
+| Fast-food | 3 | 8 | 2 min 25 s | 1 min 45 s | 2 min 05 s |
+| Food Truck | 1 | 5 | 1 min 15 s | 44 s | 1 min |
+| Food Truck | 2 | 6 | 1 min 25 s | 55 s | 1 min 10 s |
+| Food Truck | 3 | 8 | 1 min 40 s | 1 min 08 s | 1 min 24 s |
 | Le Phare | 1 | 6 | 2 min | 1 min 20 s | 1 min 40 s |
 | Le Phare | 2 | 5 | 1 min 35 s | 55 s | 1 min 15 s |
 | Le Phare | 3 | 7 | 2 min 05 s | 1 min 25 s | 1 min 45 s |
@@ -17,7 +23,7 @@ Le tableau indique le temps de réalisation maximal pour chaque note. Tout servi
 | Les Halles | 2 | 7 | 1 min 50 s | 1 min 15 s | 1 min 35 s |
 | Les Halles | 3 | 8 | 2 min 15 s | 1 min 35 s | 1 min 55 s |
 
-**Settings** contient une seule entrée pour effacer les données. La confirmation s’ouvre sur « Annuler ». Confirmer « Effacer » remet les étoiles à zéro et verrouille de nouveau les Halles.
+**Settings** contient une seule entrée pour effacer les données. La confirmation s’ouvre sur « Annuler ». Confirmer « Effacer » remet les étoiles à zéro et ramène la campagne au Fast-food.
 
 ## Une cuisine, un service, un joueur
 
@@ -28,7 +34,7 @@ Ce premier service introduit une décision simple. Une soupe cuit toute seule pe
 ## Déroulement d’une partie
 
 - **Avant le service.** Valider un niveau lance le chrono et révèle les deux premiers tickets.
-- **Pause.** START affiche deux choix, REPRENDRE et RECETTES. Le curseur commence sur REPRENDRE. Haut et bas déplacent le curseur, A valide. START reprend directement le service, y compris depuis une fiche ouverte en cuisine.
+- **Pause.** START affiche REPRENDRE, RECETTES et QUITTER, dans cet ordre. La spatule commence sur REPRENDRE. Haut et bas la déplacent d’une ligne, A valide. QUITTER abandonne le service et ramène au choix du niveau. START reprend directement le service, y compris depuis une fiche ouverte en cuisine.
 - **Fiches recettes.** SELECT ouvre le carnet depuis le choix du niveau, pendant le service ou en pause. Il présente chaque plat commandé une seule fois, dans son ordre d’apparition. Chaque fiche illustre les ingrédients et décrit les trois étapes de préparation. Gauche et droite changent de fiche. B ou SELECT ramène à l’écran précédent. Le chrono, la découpe et la cuisson restent suspendus pendant toute la lecture.
 - **Pendant le service.** Au premier niveau du Phare, les six tickets suivent l’ordre soupe, salade, soupe, salade, salade, soupe. Deux sont visibles à la fois. Le joueur peut servir l’un ou l’autre. Une livraison valide retire le plus ancien ticket correspondant, avance le compteur d’un plat et révèle le ticket suivant s’il en reste un.
 - **Fin du service.** La dernière livraison déclenche aussitôt la victoire. Une livraison effectuée sur le dernier instant de jeu compte avant l’évaluation du chrono. Le bilan indique le nombre de plats servis et, en cas de victoire, les étoiles obtenues sur cet essai et le temps restant.
@@ -55,7 +61,18 @@ Une action incompatible laisse les objets en place et produit un son bref. C’e
 
 Les bacs fournissent les légumes crus à volonté. Sur la planche, A dépose le légume cru puis, après découpe, récupère le légume coupé. Les piles de vaisselle fournissent un bol ou une assiette par pression sur A, les mains vides. Le guichet accepte uniquement les plats terminés correspondant à un ticket visible. La poubelle détruit l’objet tenu, y compris un plat complet, sans modifier les tickets.
 
-## Plan du niveau
+### Fast-food et Food Truck
+
+| Plat | Préparation | Cuisson et retrait |
+|---|---|---|
+| Burger | Poser un pain sur le poste burger. Ajouter une tomate coupée et un steak cuit, dans l’ordre voulu. | Le steak cuit sur le gril en 6 s et brûle à 18 s. Reprendre le steak, puis le burger assemblé, avec A les mains vides. |
+| Salade de laitue | Poser une assiette au poste salade. Ajouter une tomate coupée et de la laitue crue. | A les mains vides prend la salade. |
+| Panini chaud | Déposer un panini de la réserve dans la presse. | Prêt à 4 s, brûlé à 14 s. A les mains vides retire le panini. |
+| Gaufre | Poser un sachet dans le bol. Tenir B pendant 1 s pour mélanger, puis prendre la pâte avec A et la verser dans le gaufrier. | Prête à 6 s, brûlée à 16 s. A les mains vides retire la gaufre. |
+
+Le Food Truck comporte une allée horizontale de huit cases. La réserve de paninis, le bol et le gaufrier sont au nord. La presse, le bac à sachets, les deux emplacements de stockage et la poubelle sont au sud. Le guichet occupe l’extrémité est. Chaque appareil gère sa cuisson et émet un avertissement trois secondes avant de brûler. A les mains vides nettoie un appareil brûlé.
+
+## Plan du Phare
 
 Chaque caractère représente une case de 16 × 16 px. Les dix colonnes et sept rangées occupent les 160 × 112 px supérieurs. Les 32 px du bas sont réservés aux informations de service.
 

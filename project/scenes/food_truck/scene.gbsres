@@ -1,0 +1,49 @@
+{
+  "_resourceType": "scene",
+  "id": "ac18866b-158b-50e8-b48d-3d3e0780c41a",
+  "_index": 6,
+  "type": "TOPDOWN",
+  "name": "Food Truck",
+  "symbol": "scene_food_truck",
+  "x": 1150,
+  "y": 90,
+  "width": 20,
+  "height": 50,
+  "backgroundId": "d7b1a19e-658f-58f9-87eb-25d483a75146",
+  "tilesetId": "",
+  "colorModeOverride": "none",
+  "paletteIds": [
+    "8b6b4d66-b7a0-5248-93c7-795a9ac08286",
+    "5e09b9db-55a7-5659-986c-e2ef7a26140e",
+    "b0df8269-6aed-59ff-8c90-ef29c9c728cd",
+    "85c798c7-6214-5070-ac56-a5e34be8b839",
+    "240b6954-d4d2-5243-bf72-93892378056e",
+    "deaabfba-dc58-5d4b-adcd-071d0d07323e",
+    "bcf9958c-e328-5835-af0b-637f78f65fe3",
+    "f9f35d57-82f4-5c33-a80e-a251de3fa55e"
+  ],
+  "spritePaletteIds": [
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4",
+    "c7016666-5f45-543a-babc-c1dc086c58e4"
+  ],
+  "autoFadeSpeed": null,
+  "script": [
+    {
+      "id": "76b496f8-6111-5fe1-91e6-ebb85d26f8cf",
+      "command": "EVENT_CALL_CUSTOM_EVENT",
+      "args": {
+        "customEventId": "642da163-4190-5e9b-925f-dd82c972b4e5"
+      }
+    }
+  ],
+  "playerHit1Script": [],
+  "playerHit2Script": [],
+  "playerHit3Script": [],
+  "collisions": "0f7a+0010+0f4+0010+0f7a+002d0+"
+}

@@ -35,85 +35,10 @@
   "autoFadeSpeed": null,
   "script": [
     {
-      "id": "a0e50b05-d51d-41ed-bc53-41341916b312",
-      "command": "EVENT_ACTOR_SHOW",
+      "id": "7a2445fd-a5fc-592f-9fdb-aa9c27782e76",
+      "command": "EVENT_CALL_CUSTOM_EVENT",
       "args": {
-        "actorId": "player"
-      }
-    },
-    {
-      "id": "d3730625-32a8-43aa-8f7f-7ccafeffd83a",
-      "command": "EVENT_GBVM_SCRIPT",
-      "args": {
-        "script": ".globl b_service_init, _service_init\nVM_CALL_NATIVE b_service_init, _service_init",
-        "__name": "Ouvrir la cuisine",
-        "references": []
-      }
-    },
-    {
-      "id": "cb61f57c-8a1a-4925-9eb0-502864101763",
-      "command": "EVENT_FADE_IN",
-      "args": {
-        "speed": "0"
-      }
-    },
-    {
-      "id": "c83a5090-3077-4157-9819-a29ba050bffe",
-      "command": "EVENT_GBVM_SCRIPT",
-      "args": {
-        "script": ".globl _service_finished, _service_won\nphare_frame$:\nVM_IDLE\n.globl b_service_tick, _service_tick\nVM_CALL_NATIVE b_service_tick, _service_tick\nVM_GET_UINT8 VAR_VICTOIRE, _service_finished\nVM_IF_CONST .EQ, VAR_VICTOIRE, 0, phare_frame$, 0\nVM_GET_UINT8 VAR_VICTOIRE, _service_won",
-        "__name": "Jouer jusqu'à la fin du service",
-        "references": []
-      }
-    },
-    {
-      "id": "060b69f3-b3d9-40e5-ba74-625cd5c5c570",
-      "command": "EVENT_IF",
-      "args": {
-        "condition": {
-          "type": "variable",
-          "value": "0"
-        }
-      },
-      "children": {
-        "true": [
-          {
-            "id": "5d6e713c-aa1a-4855-9c82-cb84cd24b521",
-            "command": "EVENT_SWITCH_SCENE",
-            "args": {
-              "sceneId": "b034a4f4-1080-58f7-b86b-8132e9c670b3",
-              "x": {
-                "type": "number",
-                "value": 0
-              },
-              "y": {
-                "type": "number",
-                "value": 0
-              },
-              "direction": "up",
-              "fadeSpeed": "0"
-            }
-          }
-        ],
-        "false": [
-          {
-            "id": "60c2bab2-b87b-432b-8d07-eb8cb8309f5d",
-            "command": "EVENT_SWITCH_SCENE",
-            "args": {
-              "sceneId": "5177c583-de19-508f-9330-af2816ff7c5f",
-              "x": {
-                "type": "number",
-                "value": 0
-              },
-              "y": {
-                "type": "number",
-                "value": 0
-              },
-              "direction": "up",
-              "fadeSpeed": "0"
-            }
-          }
-        ]
+        "customEventId": "642da163-4190-5e9b-925f-dd82c972b4e5"
       }
     }
   ],
