@@ -2,6 +2,7 @@
 
 #include <gb/cgb.h>
 #include "campaign.h"
+#include "kitchen_menu.h"
 #include "screen_tiles.h"
 #include "input.h"
 #include "load_save.h"
@@ -131,6 +132,7 @@ static void draw_menu(void) {
     const char *header = "MENU";
     // Restore only the bands containing variable content from the blank paper.
     stamp(0,2,0,2,20,1);
+    stamp(0,4,0,4,20,1);
     stamp(0,13,0,13,20,2);
     stamp(0,16,0,16,20,1);
     switch (page) {
@@ -156,6 +158,7 @@ static void draw_menu(void) {
             icon = CLOCHE;
             active_level = levels[restaurant][level];
             level_details();
+            center(4,"SELECT RECETTES");
             break;
         case SETTINGS:
             header = "SETTINGS";
@@ -187,6 +190,7 @@ void menu_init(void) BANKED {
 
 void menu_tick(void) BANKED {
     UBYTE *index = &main_item, count = 2;
+    if (page == LEVEL && recipe_book_input()) return;
     if (INPUT_B_PRESSED) {
         switch (page) {
             case MAIN_MENU: menu_destination = BACK; return;

@@ -3,7 +3,7 @@
 
 #include <gbdk/platform.h>
 
-enum item { EMPTY, TOMATO, CUCUMBER, CUT_TOMATO, CUT_CUCUMBER, SOUP, SALAD };
+enum item { EMPTY, TOMATO, CUCUMBER, CUT_TOMATO, CUT_CUCUMBER, SOUP, SALAD, EMPTY_PLATE, EMPTY_BOWL };
 
 typedef struct {
     UBYTE seconds, three_stars, two_stars, count;

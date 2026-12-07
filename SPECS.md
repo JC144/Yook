@@ -28,6 +28,8 @@ Ce premier service introduit une décision simple. Une soupe cuit toute seule pe
 ## Déroulement d’une partie
 
 - **Avant le service.** Valider un niveau lance le chrono et révèle les deux premiers tickets.
+- **Pause.** START affiche deux choix, REPRENDRE et RECETTES. Le curseur commence sur REPRENDRE. Haut et bas déplacent le curseur, A valide. START reprend directement le service, y compris depuis une fiche ouverte en cuisine.
+- **Fiches recettes.** SELECT ouvre le carnet depuis le choix du niveau, pendant le service ou en pause. Il présente chaque plat commandé une seule fois, dans son ordre d’apparition. Chaque fiche illustre les ingrédients et décrit les trois étapes de préparation. Gauche et droite changent de fiche. B ou SELECT ramène à l’écran précédent. Le chrono, la découpe et la cuisson restent suspendus pendant toute la lecture.
 - **Pendant le service.** Au premier niveau du Phare, les six tickets suivent l’ordre soupe, salade, soupe, salade, salade, soupe. Deux sont visibles à la fois. Le joueur peut servir l’un ou l’autre. Une livraison valide retire le plus ancien ticket correspondant, avance le compteur d’un plat et révèle le ticket suivant s’il en reste un.
 - **Fin du service.** La dernière livraison déclenche aussitôt la victoire. Une livraison effectuée sur le dernier instant de jeu compte avant l’évaluation du chrono. Le bilan indique le nombre de plats servis et, en cas de victoire, les étoiles obtenues sur cet essai et le temps restant.
 - **Nouvelle tentative.** Depuis le bilan, A relance le même niveau avec ses tickets et son chrono initial, les mains et les postes vides. B revient au choix du niveau.
@@ -40,17 +42,18 @@ Ce premier service introduit une décision simple. Une soupe cuit toute seule pe
 | A | Prendre, déposer ou servir au poste situé dans la case immédiatement devant soi. Une pression effectue un seul transfert. Le cuisinier transporte un objet à la fois. |
 | B maintenu | Couper un légume posé sur la planche, mains vides et face à elle. Après 1 s cumulée, le légume est prêt. Relâcher B ou s’éloigner conserve l’avancement sur la planche. |
 | Start | Mettre en pause et reprendre. Le chrono, la découpe et la marmite s’arrêtent ensemble. |
+| Select | Ouvrir ou fermer les fiches recettes. |
 
-Une action incompatible laisse les objets en place et produit un son bref. C’est notamment le cas si la planche est occupée, si le saladier contient déjà le même légume ou si le plat présenté au guichet ne correspond à aucun ticket visible.
+Une action incompatible laisse les objets en place et produit un son bref. C’est notamment le cas si le joueur tente de dresser sur le plan de travail nu, d’ajouter deux fois le même légume ou de retirer la soupe cuite les mains vides.
 
 ## Recettes et postes
 
 | Plat | Préparation | Retrait |
 |---|---|---|
-| Soupe de tomate | Couper une tomate et la déposer dans la marmite vide. La cuisson démarre immédiatement et dure 8 s. | À partir de 8 s, A avec les mains vides retire un bol de soupe et libère la marmite. À 20 s après le dépôt, la soupe brûle. A avec les mains vides vide alors la marmite sur place. |
-| Salade du jardin | Couper une tomate et un concombre, puis les déposer dans le saladier, dans l’ordre voulu. Le premier ingrédient reste visible pendant la préparation du second. | Dès le second dépôt, la salade est prête. Une nouvelle pression sur A, mains vides, prend le plat et libère le saladier. |
+| Soupe de tomate | Couper une tomate et la déposer dans la marmite vide. La cuisson démarre immédiatement et dure 8 s. | Au tintement, prendre un bol vide sur la pile. Face à la marmite, A remplit le bol et libère la marmite. À 20 s après le dépôt, la soupe brûle. A avec les mains vides permet alors de nettoyer la marmite. |
+| Salade du jardin | Prendre une assiette vide sur la pile et la poser sur le plan de travail. Y déposer une tomate et un concombre coupés, dans l’ordre voulu. Le premier légume reste sur l’assiette pendant la préparation du second. | Après le second dépôt, A avec les mains vides prend l’assiette garnie et libère le plan de travail. Il faut une nouvelle assiette pour la salade suivante. |
 
-Les bacs fournissent les légumes crus à volonté. Sur la planche, A dépose le légume cru puis, après découpe, récupère le légume coupé. Les bols et assiettes sont fournis au retrait du plat. Le guichet accepte uniquement les plats terminés. La poubelle détruit l’objet tenu, y compris un plat complet, sans modifier les tickets. Le joueur peut donc corriger une erreur de prise sans attendre la fin de la manche.
+Les bacs fournissent les légumes crus à volonté. Sur la planche, A dépose le légume cru puis, après découpe, récupère le légume coupé. Les piles de vaisselle fournissent un bol ou une assiette par pression sur A, les mains vides. Le guichet accepte uniquement les plats terminés correspondant à un ticket visible. La poubelle détruit l’objet tenu, y compris un plat complet, sans modifier les tickets.
 
 ## Plan du niveau
 
@@ -58,22 +61,24 @@ Chaque caractère représente une case de 16 × 16 px. Les dix colonnes et sept 
 
 ```text
 ##T#D#C###
-#........#
+B........#
 M........G
-#...##...#
+#...II...#
 S........X
-#...@....#
+A...@....#
 ##########
 ```
 
 | Repère | Signification |
 |---|---|
 | T · D · C | Bac de tomates, planche à découper, bac de concombres |
-| M · S | Marmite, saladier |
+| B · M | Pile de bols, marmite |
+| S · A | Plan de travail pour la salade, pile d’assiettes |
+| I | Case de l’îlot central où poser un plat prêt |
 | G · X | Guichet de livraison, poubelle |
 | @ · . · # | Départ du cuisinier face au nord, sol praticable, obstacle fixe |
 
-Les postes sont solides et s’utilisent depuis une case de sol adjacente. Le passage au nord de l’îlot central relie les réserves à la marmite. Le passage au sud relie le saladier au guichet. Pour essayer les deux recettes dès l’ouverture, lancer la première soupe, couper un concombre et le déposer dans le saladier, puis revenir à la marmite. Le concombre attendra pendant la livraison.
+Les postes sont solides et s’utilisent depuis une case de sol adjacente. Pour avancer les deux recettes en parallèle, lancer la première soupe, poser une assiette sur le plan de travail, puis y déposer un concombre coupé. Au tintement, prendre un bol et servir la soupe. Le concombre attend sur l’assiette jusqu’au retour du cuisinier.
 
 ## Image et son
 
@@ -85,13 +90,16 @@ La planche montre trois étapes de découpe. La marmite bouillonne pendant la cu
 
 Utiliser **GB Studio 4.3.2**, référencé dans [l’inventaire local](.tools/TOOLS.md), avec une scène de cuisine en vue de dessus, une caméra fixe et le mode *Color Only*. Composer le décor en tuiles de 8 × 8 px, quatre tuiles par case de jeu. Dessiner les postes dans le décor et mettre à jour leurs tuiles quand leur état change. Réserver les sprites au cuisinier. L’écran de 160 × 144 px et les palettes de quatre couleurs par tuile guident la production des graphismes. [Documentation des décors de GB Studio](https://www.gbstudio.dev/docs/assets/backgrounds/)
 
-Commencer par le trajet tomate → planche → marmite → guichet. Dès qu’il fonctionne dans une ROM, ajouter le saladier, les deux tickets et le chrono. Piloter le service et la marmite avec la même horloge de jeu afin que la cuisson continue pendant les déplacements et s’arrête en pause. Le livrable de **l’implémentation** sera le projet GB Studio éditable et une ROM `.gbc` jouable dans [BGB](.tools/bgb/bgb.exe). Les sources de [PyBoy 2.7.0](.tools/PyBoy-2.7.0/) sont disponibles pour automatiser ensuite des séquences d’entrées.
+Dessiner dans le décor les deux piles de vaisselle et les états du plan de travail (nu, assiette vide, premier légume, salade prête). Piloter le service et la marmite avec la même horloge de jeu afin que la cuisson continue pendant les déplacements et s’arrête en pause. Le livrable de **l’implémentation** sera le projet GB Studio éditable et une ROM `.gbc` jouable dans [BGB](.tools/bgb/bgb.exe). Les sources de [PyBoy 2.7.0](.tools/PyBoy-2.7.0/) sont disponibles pour automatiser ensuite des séquences d’entrées.
 
 ## Critères d’acceptation de l’alpha
 
 | Essai sur la ROM en mode Game Boy Color | Résultat attendu |
 |---|---|
 | Lancer le service depuis le titre et préparer chaque recette avec la seule manette. | Tous les postes sont accessibles. Les deux plats peuvent être livrés et le compteur avance exactement une fois par livraison. |
+| Présenter un légume coupé au plan de travail nu, puis dresser la salade sur une assiette. | Le premier essai laisse le légume en main. Une fois l’assiette posée, chaque légume peut y être déposé et le retrait de la salade libère le poste. |
+| Essayer de retirer une soupe prête les mains vides, puis avec un bol. | La soupe reste dans la marmite au premier essai. Au second, le bol rempli peut être livré au guichet. |
+| Poser une soupe sur une case de l’îlot central et une salade sur l’autre, puis les reprendre dans l’ordre voulu. | Chaque case conserve un seul plat prêt. A dépose sur une case libre ou reprend le plat visé les mains vides. Seule la livraison au guichet fait avancer le compteur. |
 | Servir la salade avant la soupe d’ouverture, puis présenter une autre salade. | La première salade fait apparaître le troisième ticket, une soupe. La seconde salade est refusée et reste en main. |
 | Laisser une soupe dans la marmite pendant 20 s de jeu, vider la marmite et relancer une cuisson. | Les états prêt et brûlé se distinguent sans le son. Une nouvelle soupe peut être cuite et livrée dans la même partie. |
 | Mettre en pause à mi-cuisson pendant 10 s réelles, puis reprendre. | Le chrono retrouve sa valeur et la soupe demande encore environ 4 s de jeu pour être prête. |

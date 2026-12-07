@@ -7,6 +7,7 @@
 #include "collision.h"
 #include "data_manager.h"
 #include "input.h"
+#include "kitchen_menu.h"
 
 // One service tick per vertical blank. The CGB refresh rate is 59.7275 Hz.
 #define FRAMES(s) ((UINT16)(((s) * 5973UL + 50UL) / 100UL))
@@ -16,13 +17,16 @@
 #define BURNT_FRAMES FRAMES(20)
 #define STEP_FRAMES 9
 
-enum station { NONE, TOMATO_BIN, BOARD, CUCUMBER_BIN, POT, BOWL, WINDOW, BIN };
+enum station { NONE, TOMATO_BIN, BOARD, CUCUMBER_BIN, BOWL_STACK, POT, COUNTER, PLATE_STACK, WINDOW, BIN,
+               ISLAND_LEFT, ISLAND_RIGHT };
+enum counter_stage { BARE_COUNTER, PLATE_ON_COUNTER, PLATED_TOMATO, PLATED_CUCUMBER, PLATED_SALAD };
 
 // Read by the kitchen scene's GBVM script and carried through to the result scene.
 UBYTE service_finished, service_won;
-static UBYTE served, seconds_left, next_ticket, tickets[2], paused;
+static UBYTE served, seconds_left, next_ticket, tickets[2];
 static UINT16 second_phase, pot_age;
-static UBYTE hand, board, chopped_frames, bowl_mask, pot_active;
+static UBYTE hand, board, chopped_frames, counter_stage, pot_active;
+static UBYTE island_dishes[2];
 static UBYTE cell_x, cell_y, step, facing, alert_frames;
 static INT8 step_x, step_y;
 static UBYTE last_pot_picture;
@@ -60,10 +64,6 @@ static void draw_board(void) {
         else picture += chopped_frames / 20;
     }
     stamp(picture * 2, 20, 8, 0, 2, 2);
-}
-
-static void draw_bowl(void) {
-    stamp(bowl_mask * 2, 24, 0, 8, 2, 2);
 }
 
 static void draw_pot(void) {
@@ -126,10 +126,16 @@ static UBYTE front_station(void) {
         if (x == 4) return BOARD;
         if (x == 6) return CUCUMBER_BIN;
     }
-    if (x == 0 && y == 2) return POT;
-    if (x == 0 && y == 4) return BOWL;
+    if (x == 0) {
+        if (y == 1) return BOWL_STACK;
+        if (y == 2) return POT;
+        if (y == 4) return COUNTER;
+        if (y == 5) return PLATE_STACK;
+    }
     if (x == 9 && y == 2) return WINDOW;
     if (x == 9 && y == 4) return BIN;
+    if (y == 3 && x == 4) return ISLAND_LEFT;
+    if (y == 3 && x == 5) return ISLAND_RIGHT;
     return NONE;
 }
 
@@ -177,8 +183,11 @@ static UBYTE pot_transfer(void) {
         hand = EMPTY;
         pot_active = TRUE;
         pot_age = 0;
-    } else if (pot_active && !hand && pot_age >= READY_FRAMES) {
-        if (pot_age < BURNT_FRAMES) hand = SOUP;
+    } else if (pot_active && hand == EMPTY_BOWL && pot_age >= READY_FRAMES && pot_age < BURNT_FRAMES) {
+        hand = SOUP;
+        pot_active = FALSE;
+        pot_age = 0;
+    } else if (pot_active && !hand && pot_age >= BURNT_FRAMES) {
         pot_active = FALSE;
         pot_age = 0;
     } else return FALSE;
@@ -186,21 +195,44 @@ static UBYTE pot_transfer(void) {
     return TRUE;
 }
 
-static UBYTE bowl_transfer(void) {
-    UBYTE ingredient = hand == CUT_TOMATO ? 1 : hand == CUT_CUCUMBER ? 2 : 0;
-    if (ingredient && !(bowl_mask & ingredient)) {
-        bowl_mask |= ingredient;
+static UBYTE counter_transfer(void) {
+    if (hand == EMPTY_PLATE && counter_stage == BARE_COUNTER) {
+        counter_stage = PLATE_ON_COUNTER;
         hand = EMPTY;
-    } else if (!hand && bowl_mask == 3) {
-        hand = SALAD;
-        bowl_mask = 0;
+    } else if (hand == CUT_TOMATO && (counter_stage == PLATE_ON_COUNTER || counter_stage == PLATED_CUCUMBER)) {
+        counter_stage = counter_stage == PLATE_ON_COUNTER ? PLATED_TOMATO : PLATED_SALAD;
+        hand = EMPTY;
+    } else if (hand == CUT_CUCUMBER && (counter_stage == PLATE_ON_COUNTER || counter_stage == PLATED_TOMATO)) {
+        counter_stage = counter_stage == PLATE_ON_COUNTER ? PLATED_CUCUMBER : PLATED_SALAD;
+        hand = EMPTY;
+    } else if (!hand && (counter_stage == PLATE_ON_COUNTER || counter_stage == PLATED_SALAD)) {
+        hand = counter_stage == PLATED_SALAD ? SALAD : EMPTY_PLATE;
+        counter_stage = BARE_COUNTER;
     } else return FALSE;
-    draw_bowl();
+    stamp(counter_stage * 2, 24, 0, 8, 2, 2);
+    return TRUE;
+}
+
+static UBYTE ready_dish(UBYTE item) {
+    return item == SOUP || item == SALAD;
+}
+
+static UBYTE island_transfer(UBYTE slot) {
+    UBYTE x = 8 + 2 * slot;
+    if (ready_dish(hand) && island_dishes[slot] == EMPTY) {
+        island_dishes[slot] = hand;
+        stamp(hand == SOUP ? 12 : 14, 22, x, 6, 2, 2);
+        hand = EMPTY;
+    } else if (hand == EMPTY && island_dishes[slot] != EMPTY) {
+        hand = island_dishes[slot];
+        island_dishes[slot] = EMPTY;
+        stamp(x, 6, x, 6, 2, 2); // Restore the empty counter from the scene background.
+    } else return FALSE;
     return TRUE;
 }
 
 static UBYTE deliver(void) {
-    if (hand != SOUP && hand != SALAD) return FALSE;
+    if (!ready_dish(hand)) return FALSE;
     if (tickets[0] == hand) tickets[0] = tickets[1];
     else if (tickets[1] != hand) return FALSE;
     tickets[1] = next_ticket < active_level.count ? active_level.orders[next_ticket++] : EMPTY;
@@ -222,7 +254,14 @@ static UBYTE transfer(UBYTE station) {
             return TRUE;
         case BOARD: return board_transfer();
         case POT: return pot_transfer();
-        case BOWL: return bowl_transfer();
+        case PLATE_STACK:
+        case BOWL_STACK:
+            if (hand) return FALSE;
+            hand = station == PLATE_STACK ? EMPTY_PLATE : EMPTY_BOWL;
+            return TRUE;
+        case COUNTER: return counter_transfer();
+        case ISLAND_LEFT: return island_transfer(0);
+        case ISLAND_RIGHT: return island_transfer(1);
         case WINDOW: return deliver();
         case BIN:
             if (!hand) return FALSE;
@@ -249,9 +288,12 @@ void service_init(void) BANKED {
     PLAYER.pos.y = PX_TO_SUBPX(88); // GB Studio anchors a 16 px actor at its midline.
     actor_set_dir(&PLAYER, facing, FALSE);
     seconds_left = active_level.seconds;
-    step = served = service_finished = service_won = paused = 0;
+    kitchen_menu_close();
+    step = served = service_finished = service_won = 0;
     second_phase = pot_age = 0;
-    hand = board = chopped_frames = bowl_mask = pot_active = alert_frames = 0;
+    hand = board = chopped_frames = pot_active = alert_frames = 0;
+    counter_stage = BARE_COUNTER;
+    island_dishes[0] = island_dishes[1] = EMPTY;
     last_pot_picture = 0;
     tickets[0] = active_level.orders[0];
     tickets[1] = active_level.orders[1];
@@ -260,21 +302,12 @@ void service_init(void) BANKED {
     digit(active_level.count, 28, 10, 17);
     draw_tickets();
     if (restaurant) {
-        for (UBYTE x=2; x<=8; x+=3) stamp(14,18,x*2,12,2,2);
+        for (UBYTE x=2; x<=8; x+=3) stamp(18,18,x*2,12,2,2);
     }
 }
 
 void service_tick(void) BANKED {
-    if (INPUT_START_PRESSED) {
-        paused = !paused;
-        if (paused) stamp(0, 29, 0, 14, 20, 2);
-        else {
-            stamp(0, 14, 0, 14, 20, 2);
-            draw_tickets();
-        }
-        return;
-    }
-    if (paused) return;
+    if (kitchen_menu_input()) return;
     if (alert_frames && --alert_frames == 0) stamp(0, 18, 12, 17, 1, 1);
     advance_pot();
     move_chef();

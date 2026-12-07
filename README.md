@@ -6,14 +6,22 @@ Le Phare et les Halles proposent chacun trois services. Terminez les trois nivea
 
 ## En cuisine
 
+En cuisine, **START** ouvre le menu de pause sur **REPRENDRE**. Utilisez **↑ / ↓** pour choisir **REPRENDRE** ou **RECETTES**, puis validez avec **A**. **START** reprend directement le service, même depuis une fiche.
+
+**SELECT** ouvre aussi les recettes depuis le choix du niveau, la cuisine ou le menu de pause. Feuilletez avec **← / →** et revenez à l’écran précédent avec **B** ou **SELECT**. La cuisson et le chrono attendent pendant la lecture.
+
 | Touche | Action |
 |---|---|
 | Croix | Se déplacer ou se tourner vers un poste |
 | A | Prendre, déposer, servir ou jeter l’objet tenu |
 | B maintenu | Couper sur la planche, les mains vides |
 | START | Mettre en pause ou reprendre |
+| SELECT | Consulter les recettes du niveau |
 
-Pour la soupe, coupez une tomate et déposez-la dans la marmite. La soupe est prête après 8 secondes. À 17 secondes, le crépitement et la vapeur plus rapide annoncent qu’il reste 3 secondes pour la retirer. Pour la salade, coupez une tomate et un concombre, puis déposez-les dans le saladier. Apportez les plats au guichet selon les tickets affichés.
+- **Salade.** Prenez une assiette sur la pile en bas à gauche et posez-la sur le plan de travail juste au-dessus. Ajoutez une tomate et un concombre coupés, dans l’ordre voulu. Appuyez sur **A** les mains vides pour prendre l’assiette garnie.
+- **Soupe.** Coupez une tomate et déposez-la dans la marmite. Au tintement après 8 secondes, prenez un bol sur la pile juste au-dessus de la marmite. Revenez face à la marmite et appuyez sur **A** pour le remplir. Le crépitement à 17 secondes vous laisse encore 3 secondes avant que la soupe brûle.
+
+Vous pouvez garder deux plats prêts sur l’îlot central, un par case. Face à une case libre, appuyez sur **A** pour y poser une soupe ou une salade. Revenez les mains vides et appuyez sur **A** pour reprendre le plat. Apportez-le au guichet pour servir un ticket affiché avec **A**.
 
 Au bilan, **A** relance le même service et **B** revient au choix du niveau.
 
