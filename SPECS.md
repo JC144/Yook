@@ -4,7 +4,7 @@
 
 Deux cuisiniers apparaissent derrière l’enseigne Yook. Le bouton START pulse sous le titre. Start ouvre le menu principal. À chaque écran, la croix fait défiler un seul choix à la fois. Une flèche indique chaque direction disponible. A valide et B revient à l’écran précédent.
 
-**Campaign** ouvre le choix du restaurant, puis celui du niveau. Le Fast-food est ouvert dès le début. Les trois services de chaque restaurant débloquent le suivant, dans l’ordre Fast-food, Food Truck, Le Phare, Les Halles. Les niveaux d’un restaurant ouvert sont tous accessibles. Chaque fiche affiche le nombre de plats à livrer, la durée du service et les étoiles déjà obtenues.
+**HISTOIRE** ouvre le choix du restaurant, puis celui du niveau. Le Fast-food est ouvert dès le début. Les trois services de chaque restaurant débloquent le suivant, dans l’ordre Fast-food, Food Truck, Le Phare, Les Halles. Les niveaux d’un restaurant ouvert sont tous accessibles. Chaque fiche affiche le nombre de plats à livrer, la durée du service et les étoiles déjà obtenues.
 
 Le tableau indique le temps de réalisation maximal pour chaque note. Tout service terminé dans le temps imparti rapporte au moins une étoile. Seul le meilleur résultat de chaque niveau est conservé sur la cartouche.
 
@@ -23,7 +23,21 @@ Le tableau indique le temps de réalisation maximal pour chaque note. Tout servi
 | Les Halles | 2 | 7 | 1 min 50 s | 1 min 15 s | 1 min 35 s |
 | Les Halles | 3 | 8 | 2 min 15 s | 1 min 35 s | 1 min 55 s |
 
-**Settings** contient une seule entrée pour effacer les données. La confirmation s’ouvre sur « Annuler ». Confirmer « Effacer » remet les étoiles à zéro et ramène la campagne au Fast-food.
+**PARAMÈTRES** affiche **EFFACER** avec le libellé **TOUTES LES DONNÉES**. La confirmation s’ouvre sur « Annuler ». Confirmer « Effacer » remet les étoiles à zéro et ramène la campagne au Fast-food.
+
+## Coopération à deux
+
+**MULTI** se trouve entre **HISTOIRE** et **ÉDITEUR**. L’hôte choisit l’un des douze services d’origine, y compris sur une cartouche vierge. L’invité rejoint le niveau choisi via le câble Link. Les deux chefs peuvent se croiser dans l’allée du Food Truck. Chaque console affiche les deux tabliers et l’objet tenu par son joueur. Les appareils, la file, les livraisons, la pause et le bilan sont communs.
+
+L’hôte fournit l’horloge série standard. Une invitation identifie la session, la version du protocole et le niveau. Les consoles numérotent les blocs de commandes, contrôlent leur CRC-16 et répètent le bloc précédent avec le bloc courant. Chaque bloc accepté une fois fait avancer la simulation des deux côtés dans le même ordre, J1 puis J2. Une interruption suspend la simulation à la prochaine commande manquante. Les mêmes consoles peuvent reprendre après reconnexion ou quitter depuis l’écran d’attente.
+
+## Éditeur
+
+Le menu principal donne accès à huit créations sauvegardées. Une création contient un nom de douze caractères au maximum, un plan de 10 × 7 cases, une sélection parmi les six recettes, une file de huit tickets au maximum, la durée et les seuils d’étoiles. Le plan, les collisions et les interactions du service utilisent les mêmes cases. Le départ du chef, le guichet, les appareils et chacun des deux rangements se déplacent individuellement. Les bacs et piles de vaisselle peuvent occuper plusieurs cases.
+
+Une cuisine incomplète peut rester en brouillon. Pour la tester ou l’ajouter à la campagne, elle doit proposer au moins un ticket, un départ de chef et un guichet accessible. Pour chaque plat commandé, le chef doit pouvoir atteindre une case de sol adjacente à chaque poste nécessaire, y compris les contenants. Face à un poste bloqué, la commande de correction place le curseur sur la case concernée. Le test en temps réel permet à l’auteur d’évaluer la durée choisie.
+
+Les créations publiées figurent dans **MES RESTOS**, à la suite des quatre restaurants et dans l’ordre choisi dans l’éditeur. Les deux accès partagent le même enregistrement et les mêmes étoiles. Tester un niveau ouvre le service avec ses deux premiers tickets, ou un seul pour une file d’un plat. Le bilan d’essai donne le temps écoulé et propose de régler le chrono ou de retrouver le curseur du plan. Une modification de difficulté remet la création en brouillon. La remise à zéro de la campagne d’origine préserve la bibliothèque.
 
 ## Une cuisine, un service, un joueur
 

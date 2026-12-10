@@ -90,7 +90,7 @@
           "value": 0
         },
         "direction": "up",
-        "fadeSpeed": "0"
+        "fadeSpeed": "1"
       }
     }
   ],

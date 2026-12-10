@@ -8,7 +8,7 @@
   "x": 65,
   "y": 330,
   "width": 20,
-  "height": 58,
+  "height": 66,
   "backgroundId": "8f74e63d-1dbd-5282-93af-3eb7dc16764c",
   "tilesetId": "",
   "colorModeOverride": "none",
@@ -112,7 +112,7 @@
                 "value": 0
               },
               "direction": "up",
-              "fadeSpeed": "0"
+              "fadeSpeed": "1"
             }
           }
         ]

@@ -1,0 +1,105 @@
+#pragma bank 255
+#include <string.h>
+#include "design_rules.h"
+#include "kitchen_layouts.h"
+#include "screen_tiles.h"
+#include "worktop.h"
+
+static const char tools[] = TOOL_CODES;
+static const UBYTE dishes[DISH_COUNT] = {SOUP,SALAD,BURGER,SIDE_SALAD,HOT_PANINI,WAFFLE};
+static const char * const needs[DISH_COUNT] = {"TDMB","TCDAS","KNRTDU","LTDAS","PH","FVW"};
+UBYTE issue_cell;
+char issue_tool;
+
+UBYTE dish_at(UBYTE recipe) BANKED { return dishes[recipe]; }
+UBYTE recipe_of(UBYTE dish) BANKED {
+    for (UBYTE i=0; i<DISH_COUNT; i++) if (dishes[i] == dish) return i;
+    return DISH_COUNT;
+}
+char required_tool(UBYTE recipe, UBYTE index) BANKED { return needs[recipe][index]; }
+
+UBYTE design_find(char code) BANKED {
+    for (UBYTE i=0; i<CELL_COUNT; i++) if (design.cells[i] == code) return i;
+    return NO_CELL;
+}
+
+void design_cell(char code, UBYTE cell, UBYTE editing) BANKED {
+    UBYTE i = 0;
+    if (editing && code == '#') {
+        draw_linked_wall(cell,0,TRUE);
+        return;
+    }
+    if (worktop_fixture(cell,0)) return;
+    if (!editing && code == '@') code = '.';
+    while (tools[i] && tools[i] != code) i++;
+    kitchen_blit((i%10)*2,(editing ? 58 : 38)+(i/10)*2,(cell%10)*2,(cell/10)*2,2,2);
+}
+
+void design_template(UBYTE id) BANKED {
+    memset(&design,0,sizeof(design));
+    design.level.seconds = 120;
+    design.level.two_stars = 100;
+    design.level.three_stars = 80;
+    if (!id) {
+        memset(design.cells,'.',CELL_COUNT);
+        design.cells[54] = '@';
+        return;
+    }
+    memcpy(design.cells, id == 1 ? quay_layout : id == 2 ? fast_food_layout : food_truck_layout, CELL_COUNT);
+    if (id == 2) design.cells[design_find('M')] = 'R';
+    if (id == 3) design.cells[design_find('D')] = 'V';
+    UBYTE first = (id-1)*2;
+    design.recipes = 3u << first;
+    design.level.count = 2;
+    design.level.orders[0] = dishes[first];
+    design.level.orders[1] = dishes[first+1];
+}
+
+// Mark walkable cells and every station that can be faced from one of them.
+static UBYTE reachable[CELL_COUNT];
+static UBYTE visit(UBYTE cell) {
+    if (reachable[cell]) return FALSE;
+    reachable[cell] = 1;
+    return design.cells[cell] == '.';
+}
+
+static UBYTE check_tool(char code) {
+    issue_tool = code;
+    issue_cell = NO_CELL;
+    for (UBYTE i=0; i<CELL_COUNT; i++) {
+        if (design.cells[i]!=code) continue;
+        if (reachable[i]) return DESIGN_OK;
+        if (issue_cell==NO_CELL) issue_cell=i;
+    }
+    return issue_cell==NO_CELL ? NEED_TOOL : BLOCKED_TOOL;
+}
+
+UBYTE design_validate(void) BANKED {
+    if (!design.level.count) return NO_ORDERS;
+    issue_tool = '@';
+    issue_cell = design_find('@');
+    if (issue_cell == NO_CELL) return NEED_TOOL;
+    memset(reachable, 0, sizeof(reachable));
+    reachable[issue_cell] = 1;
+    UBYTE changed;
+    do {
+        changed = FALSE;
+        for (UBYTE i=0; i<CELL_COUNT; i++) {
+            if (reachable[i] != 1 || (design.cells[i] != '.' && design.cells[i] != '@')) continue;
+            reachable[i] = 2;
+            if (i%10) changed |= visit(i-1);
+            if (i%10 < 9) changed |= visit(i+1);
+            if (i >= 10) changed |= visit(i-10);
+            if (i < 60) changed |= visit(i+10);
+        }
+    } while (changed);
+    UBYTE problem = check_tool('G'), seen = 0;
+    for (UBYTE i=0; !problem && i<design.level.count; i++) {
+        UBYTE r = recipe_of(design.level.orders[i]);
+        if (r >= DISH_COUNT || !(design.recipes & (1u<<r))) return NO_ORDERS;
+        if (seen & (1u<<r)) continue;
+        seen |= 1u<<r;
+        for (const char *p = needs[r]; *p && !problem; p++) problem = check_tool(*p);
+    }
+    return problem;
+}

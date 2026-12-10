@@ -5,9 +5,12 @@ import json
 import uuid
 
 from PIL import Image, ImageDraw
+from localization import LANGUAGES, TICKET_FONT, load_catalog, write_header
+from wall_art import cabinet_tile
 
 ROOT = Path(__file__).resolve().parents[1]
 GB = ["#071821", "#306850", "#86c06c", "#e0f8cf"]
+HUD_TEXT_Y = 134  # Seven-pixel glyphs centered on the clock at y=137.
 PALETTES = [
     ("Quai", ["172d40", "36566b", "7eacac", "fff0cf"]),
     ("Carrelage", ["394553", "a47865", "d9ad86", "f7d8ac"]),
@@ -116,55 +119,51 @@ ITEM_PAL = [0,3,4,3,4,5,4,6,6]
 
 
 def fixture(kind, stage=0):
-    im = cell(1)
+    countertop = kind in ("island", "T", "C", "D", "A", "B", "S", "G", "X")
+    im = cabinet_tile() if countertop else cell(1)
     d = ImageDraw.Draw(im)
     def box(rect, colour, edge=None): d.rectangle(rect,fill=colour,outline=edge)
     def ln(points, colour): d.line(points,fill=colour)
     if kind=="floor":
-        box((0,0,15,15),2)
-        box((1,1,15,15),3)
-        ln((1,15,15,15),2)
-        for x,y in [(4,5),(12,11)]: d.point((x,y),2)
-    elif kind in ("wall","island"):
+        box((0,0,15,15),3)
+        ln((0,15,0,0,15,0),2)
+    elif kind=="wall":
         box((0,0,15,15),1,0)
         box((1,1,14,10),2)
         ln((1,1,14,1),3)
         box((1,11,14,12),0)
         ln((3,14,12,14),2)
-        if kind=="island":
-            d.ellipse((3,2,12,8),outline=3)
-            ln((6,7,10,7),1)
-        else:
-            ln((2,3,6,3),3)
-            ln((8,8,12,8),1)
+        ln((2,3,6,3),3)
+        ln((8,8,12,8),1)
+    elif kind=="island":
+        # A shallow inset tray marks the two places for finished dishes.
+        d.rounded_rectangle((3,3,12,8), radius=2, outline=1)
+        ln((5,8,10,8),3)
     elif kind in ("T","C"):
-        box((0,0,15,15),0)
-        box((1,1,14,13),1,3)
-        for x,y in [(2,4),(8,3),(5,8)]:
+        box((1,1,14,10),1,3)
+        for x,y in [(2,3),(8,2),(5,5)]:
             if kind=="T":
                 d.ellipse((x,y,x+5,y+4),fill=2,outline=0)
                 d.point((x+2,y+1),3)
             else:
                 d.line((x,y+3,x+4,y),fill=2,width=3)
                 d.point((x+3,y),3)
-        box((1,12,14,14),2,1)
     elif kind=="D":
-        box((0,0,15,15),0)
-        d.rounded_rectangle((1,2,14,13),radius=2,fill=2,outline=3)
-        ln((3,11,6,8),1)
+        d.rounded_rectangle((1,2,14,10),radius=2,fill=2,outline=1)
+        ln((3,3,6,3),3)
         if stage:
             obj = object_art(("tomato" if stage<5 else "cucumber") if stage in (1,5)
                              else ("cut_t" if stage<5 else "cut_c"))
             small=obj.resize((10,10),Image.Resampling.NEAREST)
             im.paste(small,(3,1),small.point(lambda v: 255 if v else 0))
-            for x in range((stage-1)%4+1):box((2+x*3,11,3+x*3,12),0)
+            for x in range((stage-1)%4+1):box((2+x*3,9,3+x*3,10),0)
         else:
             d.polygon([(4,9),(8,4),(11,4),(8,8)],fill=3,outline=0)
-            ln((3,11,5,9),0)
+            ln((3,10,5,8),0)
     elif kind=="M":
         box((0,0,15,15),0)
-        box((1,12,14,15),1)
-        for x in (3,7,11): ln((x,14,x+1,13),2)
+        box((1,11,14,13),1)
+        for x in (3,7,11): ln((x,13,x+1,12),2)
         d.rounded_rectangle((2,5,13,12),radius=3,fill=1,outline=3)
         ln((0,7,2,7),2)
         ln((13,7,15,7),2)
@@ -178,10 +177,6 @@ def fixture(kind, stage=0):
             ln((5,5,6,6),1)
             ln((9,4,10,5),1)
     elif kind in ("A","B","S"):
-        box((0,0,15,15),1,0)
-        box((1,1,14,12),2)
-        ln((1,1,14,1),3)
-        ln((2,14,13,14),2)
         if kind in ("A","B"):
             dish = object_art("plate" if kind=="A" else "bowl")
             mask = dish.point(lambda v: 255 if v else 0)
@@ -194,18 +189,18 @@ def fixture(kind, stage=0):
                 food = object_art("cut_t" if stage==2 else "cut_c").resize((12,12),Image.Resampling.NEAREST)
                 im.paste(food,(2,-2),food.point(lambda v: 255 if v else 0))
     elif kind=="G":
-        box((0,0,15,15),0)
-        for x in range(0,16,4): box((x,1,x+2,4),3)
-        d.pieslice((4,6,12,14),180,360,fill=2)
-        d.point((8,6),3)
-        ln((1,11,14,11),3)
-        box((1,13,14,15),1)
+        # A service bell sits on an oval foot on the same plane as the shelves.
+        box((2,1,13,5),0)
+        for x in (3,7,11): ln((x,2,x+1,2),3)
+        d.ellipse((2,6,13,10), fill=0)
+        d.ellipse((3,6,12,9), fill=1, outline=3)
+        d.pieslice((3,3,12,12), 180, 360, fill=2, outline=0)
+        ln((5,6,6,5),3)
+        ln((7,2,8,2),0)
     elif kind=="X":
-        box((0,0,15,15),1,0)
-        d.polygon([(3,5),(12,5),(11,13),(4,13)],fill=2,outline=0)
-        ln((3,4,12,4),3)
-        ln((6,2,9,2),3)
-        for x in (6,9):ln((x,7,x,11),1)
+        box((2,2,13,10),1)
+        box((3,4,12,9),0)
+        ln((2,10,13,10),3)
     return im
 
 
@@ -235,7 +230,16 @@ class Canvas:
 
 
 
-def ticket(n):
+def ticket_word(draw, text, center):
+    left = center - len(text)*2
+    for i, ch in enumerate(text):
+        for y, row in enumerate(TICKET_FONT[ch]):
+            for x in range(3):
+                if int(row) & (4 >> x):
+                    draw.point((left+i*4+x, 5+y), 0)
+
+
+def ticket(n, text):
     im=Image.new("L",(48,16))
     if n:
         d=ImageDraw.Draw(im)
@@ -243,16 +247,7 @@ def ticket(n):
         d.line((15,2,15,13),fill=1)
         obj=object_art("soup" if n==1 else "salad")
         im.paste(obj,(0,0),obj.point(lambda v:255 if v else 0))
-        glyphs = {"S":(7,4,7,1,7),"O":(7,5,5,5,7),"U":(5,5,5,5,7),
-                  "P":(7,5,7,4,4),"E":(7,4,6,4,7),"A":(2,5,7,5,5),
-                  "L":(4,4,4,4,7),"D":(6,5,5,5,6)}
-        word = "SOUPE" if n==1 else "SALADE"
-        left = 32 - len(word)*2
-        for i,ch in enumerate(word):
-            for y,row in enumerate(glyphs[ch]):
-                for x in range(3):
-                    if row & (4>>x):
-                        d.point((left+i*4+x,5+y),0)
+        ticket_word(d, text, 32)
     return im
 
 
@@ -274,7 +269,7 @@ def recipe_pictures(c, tomato, garden, copper, dishes):
         c.paste(img, x*8, y*8, pal)
 
 
-def kitchen():
+def kitchen(tr):
     c=Canvas(248)
     for y,row in enumerate(FLOOR):
         for x,ch in enumerate(row):
@@ -294,16 +289,16 @@ def kitchen():
             elif kind=="floor" and (x+2*y)%5==0:
                 d.line([(1,12),(3,12),(5,14)],fill=2)
             c.paste(tile,x*16,y*16,pal)
-    label(c.im,2,117,"TICKETS",2)
-    c.paste(ticket(1),56,112,5)
-    c.paste(ticket(2),112,112,4)
+    label(c.im,2,117,tr("hud.tickets"),2)
+    tickets = [ticket(0, ""), ticket(1, tr("ticket.soup")), ticket(2, tr("ticket.salad"))]
+    c.paste(tickets[1],56,112,5)
+    c.paste(tickets[2],112,112,4)
     d=ImageDraw.Draw(c.im)
     d.ellipse((1,132,11,142),outline=2)
     d.line([(6,133),(6,137),(9,137)],fill=3)
-    # Each changing digit occupies a separate 8 px tile.
     for x,msg in [(16,"2"),(24,":"),(32,"0"),(40,"0"),(64,"0"),(72,"/"),(80,"6")]:
-        label(c.im,x+1,136,msg)
-    label(c.im,109,133,"MAIN",2)
+        label(c.im,x+1,HUD_TEXT_Y,msg)
+    label(c.im,109,HUD_TEXT_Y,tr("hud.hand"),2)
     for i,kind in enumerate(ITEMS):c.paste(object_art(kind),i*16,144,ITEM_PAL[i])
     awning = fixture("wall")
     market = ImageDraw.Draw(awning)
@@ -312,7 +307,15 @@ def kitchen():
         market.rectangle((x+2,1,min(x+3,14),7),fill=2)
     market.rectangle((13,1,14,6),fill=3)
     market.rectangle((2,9,13,12),fill=0)
-    c.paste(awning,144,144,4)
+    from wall_art import check_kitchen_budget, connected_wall, link_native_walls, neighbor_mask, write_wall_assets
+    c.paste(connected_wall(awning, "market", neighbor_mask(FLOOR,2,6)),144,144,4)
+    from restaurant_art import kitchen_tile
+    stripes, stripes_pal = kitchen_tile("#", 0, 0, False)
+    metal, metal_pal = kitchen_tile("#", 0, 1, True)
+    write_wall_assets(ROOT, [(fixture("wall"), "plain", 2), (stripes, "stripes", stripes_pal),
+                             (metal, "metal", metal_pal), (c.im.crop((32,96,48,112)), "porthole", 0),
+                             (awning, "market", 4)], PALETTES)
+    link_native_walls(c, FLOOR, "quay")
     for i in range(9):c.paste(fixture("D",i),i*16,160,2 if not i else 3 if i<5 else 4)
     for i in range(6):c.paste(fixture("M",i),i*16,176,5)
     for i,kind in enumerate(("soup","salad")):
@@ -321,31 +324,36 @@ def kitchen():
         tile.paste(dish,(1,-1),dish.point(lambda v: 255 if v else 0))
         c.paste(tile,96+i*16,176,ITEM_PAL[ITEMS.index(kind)])
     for i,pal in enumerate([2,2,3,4,4]):c.paste(fixture("S",i),i*16,192,pal)
-    for i,pal in enumerate([0,5,4]):c.paste(ticket(i),48*i,208,pal)
-    digits(c,224)
+    for i,pal in enumerate([0,5,4]):c.paste(tickets[i],48*i,208,pal)
+    digits(c,224 + HUD_TEXT_Y % 8)
     label(c.im,81,224,"!",3)
     recipe_pictures(c, 3, 4, 5, 6)
+    check_kitchen_budget(c, "cuisine")
     c.save("cuisine")
     return c
 
 
-def result(won):
+def result(won, tr):
     from menu_art import CLAY, PAPER, star
-    c=Canvas(168)
+    c=Canvas(184)
     c.im.paste(PAPER,(0,0,*c.im.size))
-    label(c.im,60,16 if won else 32,"SERVICE",1)
-    msg="RÉUSSI !" if won else "TEMPS ÉCOULÉ"
+    label(c.im,60,8 if won else 24,tr("result.service"),1)
+    msg=tr("result.won") if won else tr("result.expired")
     width=sum(4 if ch==" " else 6 for ch in msg)*2-2
-    label(c.im,(160-width)//2,35 if won else 54,msg,0,2)
+    label(c.im,(160-width)//2,27 if won else 46,msg,0,2)
     if won:
         for i in range(2):
             c.paste(star(i),16*i,152,CLAY)
-    label(c.im,16,96,"PLATS SERVIS",1)
+    label(c.im,16,96,tr("result.served"),1)
     label(c.im,121,96,"/",0)
     if won:
-        label(c.im,16,120,"TEMPS RESTANT",1)
+        label(c.im,16,120,tr("result.remaining"),1)
         label(c.im,121,120,":",0)
     digits(c,144,0)
+    label(c.im,16,168,tr("result.trial_time"),1)
+    label(c.im,121,168,":",0)
+    label(c.im,12,176,tr("result.timer"),1)
+    label(c.im,100,176,tr("result.plan"),1)
     c.save("victoire" if won else "depart")
 
 
@@ -376,14 +384,33 @@ def chef():
     img.save(path)
 
 
-if __name__=="__main__":
-    for i,(name,shades) in enumerate(PALETTES):
-        write_json(ROOT/f"project/palettes/quai_{i}.gbsres",
-                   dict(_resourceType="palette",id=ident("pal/"+str(i)),name=name,colors=shades[::-1]))
+def generate(lang, *, graphics_only=False):
+    catalog = load_catalog()
+    from story_campaign import generate as generate_story
+    generate_story(catalog, lang)
+    def tr(key):
+        return catalog[key][lang]
+
+    write_header(catalog, lang, ROOT)
+    if not graphics_only:
+        for i,(name,shades) in enumerate(PALETTES):
+            write_json(ROOT/f"project/palettes/quai_{i}.gbsres",
+                       dict(_resourceType="palette",id=ident("pal/"+str(i)),name=name,colors=shades[::-1]))
     from menu_art import draw_frontend
-    draw_frontend()
-    from restaurant_art import new_kitchens
-    new_kitchens(kitchen())
-    result(True)
-    result(False)
-    chef()
+    draw_frontend(tr, graphics_only)
+    from restaurant_art import new_kitchens, workshop_kitchen
+    base = kitchen(tr)
+    new_kitchens(base, tr, graphics_only)
+    workshop_kitchen(base, tr, graphics_only)
+    result(True, tr)
+    result(False, tr)
+    if not graphics_only:
+        chef()
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lang", choices=LANGUAGES, default="fr")
+    parser.add_argument("--graphics-only", action="store_true", help="preserve scenes, palettes and sprites")
+    args = parser.parse_args()
+    generate(args.lang, graphics_only=args.graphics_only)

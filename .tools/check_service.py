@@ -10,7 +10,10 @@ import tempfile
 from PIL import Image
 from pyboy import PyBoy
 
-from draw_art import FLOOR, LETTERS
+from draw_art import FLOOR, HUD_TEXT_Y, LETTERS
+from localization import load_catalog
+
+CATALOG = load_catalog()
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,12 +46,16 @@ def route(start, goal, floor=FLOOR):
 
 class Pad:
     def __init__(self, rom, audio=False, save=None):
+        self.lang = "en" if Path(rom).stem.endswith("-en") else "fr"
         self.gb = PyBoy(str(rom), window="null", sound_emulated=audio,
                         ram_file=BytesIO(bytes(32768)) if save is None else save)
         self.gb.set_emulation_speed(0)
         self.demo = bytearray()
         self.position = (4,5)
         self.floor, self.posts = FLOOR, POSTS
+
+    def text(self, key, **values):
+        return CATALOG[key][self.lang].format(**values)
 
     def frames(self, n, key=None):
         if key:
@@ -85,7 +92,7 @@ class Pad:
         return read_digit(self.gb.screen.image,x,y)
 
     def clock(self):
-        return self.number(16,136)*60+self.number(32,136)*10+self.number(40,136)
+        return self.number(16,HUD_TEXT_Y)*60+self.number(32,HUD_TEXT_Y)*10+self.number(40,HUD_TEXT_Y)
 
     def start(self):
         self.frames(220)
@@ -136,7 +143,7 @@ class Pad:
         if count==6:
             assert self.number(112,RESULT_PLATES_Y)==6
         else:
-            assert self.number(64,136)==count
+            assert self.number(64,HUD_TEXT_Y)==count
             if count==5:
                 # The last order occupies the left slot. The right slot is empty.
                 assert self.gb.screen.image.crop((112,112,160,128)).getcolors(1)
@@ -213,7 +220,7 @@ def victory(p):
     p.take("island_right")
     stored_salad = p.snap(right)
     assert stored_salad not in (empty_right, stored_soup) and p.snap(hand) == empty_hand
-    assert p.snap(left) == stored_soup and p.snap((56,112,160,128)) == tickets and p.number(64,136) == 0
+    assert p.snap(left) == stored_soup and p.snap((56,112,160,128)) == tickets and p.number(64,HUD_TEXT_Y) == 0
     p.take("island_left")
     assert p.snap(hand) == soup and p.snap(left) == empty_left and p.snap(right) == stored_salad
     p.serve(1)
@@ -244,9 +251,9 @@ def expire(p):
     p.salad()
     hand=p.snap((144,128,160,144))
     p.take("pass")
-    assert hand==p.snap((144,128,160,144)) and p.number(64,136)==1
+    assert hand==p.snap((144,128,160,144)) and p.number(64,HUD_TEXT_Y)==1
     p.take("bin")
-    assert hand!=p.snap((144,128,160,144)) and p.number(64,136)==1
+    assert hand!=p.snap((144,128,160,144)) and p.number(64,HUD_TEXT_Y)==1
     p.salad()
     p.take("island_right")
     p.frames(p.clock()*60+90)
@@ -256,7 +263,7 @@ def expire(p):
 def retry(p):
     p.tap("a")
     p.frames(32)
-    assert p.clock()==120 and p.number(64,136)==0
+    assert p.clock()==120 and p.number(64,HUD_TEXT_Y)==0
     assert min(p.gb.get_sprite(i).x for i in range(2))==64
     assert min(p.gb.get_sprite(i).y for i in range(2))==80
     assert p.gb.screen.image.convert("RGB").tobytes()==p.initial_screen
@@ -378,7 +385,7 @@ def cooking(p):
     empty_bowl=p.snap((144,128,160,144))
     assert empty_bowl != empty_hand
     p.take("pass")
-    assert p.snap((144,128,160,144))==empty_bowl and p.number(64,136)==0
+    assert p.snap((144,128,160,144))==empty_bowl and p.number(64,HUD_TEXT_Y)==0
     p.take("bin")
     p.frames(480)
     p.take("pot")
@@ -475,7 +482,7 @@ def replay_bgb(rom, name, demo, expected, directory):
     subprocess.run([str(exe),"-headless","-nobatt","-rom",str(rom),"-state",str(state),
                     "-demoplay",str(retry_movie),"-screenonexit",str(screen)],check=True,timeout=20)
     with Image.open(screen) as img:
-        assert [read_digit(img,x,136) for x in (16,32,40,64)]==[2,0,0,0]
+        assert [read_digit(img,x,HUD_TEXT_Y) for x in (16,32,40,64)]==[2,0,0,0]
     print("BGB 1x confirmed:",name,"and restart")
 
 
@@ -494,7 +501,7 @@ if __name__=="__main__":
                 if name in ("victoire","depart"):
                     assert pad.gb.screen.image.crop((0,128,160,144)).getcolors(1)
                     if args.bgb:
-                        replays.append(pool.submit(replay_bgb,rom,name,pad.demo,pad.gb.screen.image.copy(),Path(tmp)))
+                        replays.append(pool.submit(replay_bgb,rom,name,bytes(pad.demo),pad.gb.screen.image.copy(),Path(tmp)))
                     retry(pad)
             finally:
                 pad.gb.stop(False)

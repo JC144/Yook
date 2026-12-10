@@ -1,0 +1,31 @@
+{
+  "themes": {
+    "fast_food": {"scene": "FAST_FOOD", "icon": "BURGER_SIGN", "text": "fast_food", "plan": "fast_food", "orders": ["BURGER", "SIDE_SALAD"]},
+    "food_truck": {"scene": "FOOD_TRUCK", "icon": "TRUCK_SIGN", "text": "truck", "plan": "food_truck", "orders": ["HOT_PANINI", "WAFFLE"]},
+    "lighthouse": {"scene": "PHARE", "icon": "LIGHTHOUSE", "text": "lighthouse", "plan": "quay", "orders": ["SOUP", "SALAD"]},
+    "market": {"scene": "HALLES", "icon": "MARKET", "text": "market", "plan": "quay", "orders": ["SALAD", "SOUP"]}
+  },
+  "plans": {
+    "fast_food": ["##T#D#L###","K........#","R........G","#...IJ...#","U........X","N...@....S","#######A##"],
+    "food_truck": ["##########","##########","#P##V##W##","#...@....G","#H#I#F#JX#","##########","##########"],
+    "quay": ["##T#D#C###","B........#","M........G","#...IJ...#","S........X","A...@....#","##########"]
+  },
+  "wallSkins": {"fast_food": "1", "food_truck": "2", "lighthouse": "3", "market": "4"},
+  "recipes": {
+    "BURGER": {"label": "Burger", "needs": "KNRTDU"},
+    "SIDE_SALAD": {"label": "Lettuce salad", "needs": "LTDAS"},
+    "HOT_PANINI": {"label": "Hot panini", "needs": "PH"},
+    "WAFFLE": {"label": "Waffle", "needs": "FVW"},
+    "SOUP": {"label": "Tomato soup", "needs": "TDMB"},
+    "SALAD": {"label": "Garden salad", "needs": "TCDAS"}
+  },
+  "tiles": {
+    ".":"Floor", "#":"Wall", "@":"Chef start", "G":"Serving window", "X":"Trash bin", "I":"Shelf 1", "J":"Shelf 2",
+    "T":"Tomatoes", "D":"Cutting board", "M":"Soup pot", "C":"Cucumbers", "B":"Bowls", "S":"Salad counter", "A":"Plates",
+    "K":"Raw steaks", "N":"Burger buns", "L":"Lettuce", "U":"Burger counter", "R":"Grill", "P":"Cold paninis",
+    "F":"Waffle mix", "H":"Panini press", "V":"Mixing bowl", "W":"Waffle iron"
+  },
+  "groups": {"Kitchen": ".#@GXIJ", "Equipment": "DMRSUHVW", "Supplies": "TCKNLPFBA"},
+  "unique": "@GIJDMUSRVHW",
+  "maxLevels": 64
+}

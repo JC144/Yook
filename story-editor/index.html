@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193e36">
+  <title>Yook · Story editor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark"><img id="brand-chef" alt=""></span><strong>Yook</strong><span class="brand-divider"></span><span class="app-name">Story editor</span></div>
+    <div class="file-actions">
+      <span class="save-state" id="saved" role="status">Loading campaign…</span>
+      <button id="import" disabled><span aria-hidden="true">↥</span> Import <span class="file-ext">JSON</span></button>
+      <button class="primary" id="export" disabled><span aria-hidden="true">↓</span> Export <span class="file-ext">JSON</span></button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+  <div id="notice" role="alert" hidden></div>
+  <script>
+    if (location.protocol === "file:") {
+      const notice = document.getElementById("notice");
+      notice.hidden = false;
+      notice.textContent = "From the project folder, run python .tools/story_editor.py to open the editor with its game assets.";
+    }
+  </script>
+  <div class="workspace" id="workspace" hidden>
+    <aside class="library" aria-label="Campaign library">
+      <div class="library-heading"><div class="rail-kicker">STORY MODE</div><h2>Campaign library</h2></div>
+      <div class="rail-label">Restaurants <span id="restaurant-count"></span></div>
+      <nav id="tree" aria-label="Restaurants and levels"></nav>
+      <button class="new-restaurant" id="new-restaurant">＋ New restaurant</button>
+      <div class="library-footer" id="library-summary"></div>
+    </aside>
+    <main>
+      <div class="level-heading">
+        <div><div class="breadcrumb"><span>Campaign</span><span aria-hidden="true">/</span><button id="restaurant-settings"></button></div>
+          <div class="title-row"><h1 id="level-name"></h1><button class="icon edit-name" id="edit-level" title="Edit level details" aria-label="Edit level details">✎</button></div>
+        </div>
+        <span class="level-position" id="level-position"></span>
+      </div>
+      <div class="editor-columns">
+        <div class="layout-column">
+          <section class="panel board-panel" aria-labelledby="plan-heading">
+            <div class="panel-heading"><h2 id="plan-heading">Kitchen layout</h2><div class="tools">
+              <button class="icon" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
+              <button class="icon" id="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+              <span class="tool-divider"></span><button id="grid-toggle" class="grid-toggle" aria-pressed="true"><span aria-hidden="true">▦</span> Grid</button>
+            </div></div>
+            <div class="drawing-mat">
+              <div class="plan-frame"><div class="ruler-x" aria-hidden="true"></div><div class="ruler-y" aria-hidden="true"></div>
+                <div id="board" class="show-grid" role="group" aria-label="Kitchen floor plan"></div>
+              </div>
+            </div>
+            <div class="board-foot"><span><i class="brush-dot"></i><strong id="brush-label"></strong> brush</span><span>10 × 7 tiles</span></div>
+          </section>
+          <section class="panel palette-panel" aria-labelledby="palette-heading">
+            <div class="panel-heading"><h2 id="palette-heading">Tile palette</h2><span class="small-muted">Select a brush to paint</span></div>
+            <div class="palette-tabs" id="groups" aria-label="Tile groups"></div>
+            <div class="palette" id="palette"></div>
+            <div class="wall-options" id="wall-options" hidden>
+              <div class="wall-heading"><h3 id="wall-title">Wall skin</h3><button type="button" id="all-walls">Apply to all walls</button></div>
+              <div id="wall-swatches" role="group" aria-labelledby="wall-title"></div>
+            </div>
+          </section>
+        </div>
+        <aside class="inspector" aria-label="Level settings">
+          <section class="panel settings"><div class="panel-heading"><h2>Service settings</h2><span class="clock-icon" aria-hidden="true"></span></div>
+            <div class="settings-body">
+              <label for="seconds">Time limit</label><div class="number-field"><input id="seconds" type="number" min="1" max="255" required><span>sec</span></div>
+              <div class="section-rule"></div>
+              <h3>Star thresholds</h3><p class="hint">Finish within the time shown.</p>
+              <div class="threshold"><label for="threeStars"><span class="stars" aria-hidden="true">★★★</span> 3 stars</label><div class="number-field"><input id="threeStars" type="number" min="1" max="255" required><span>sec</span></div></div>
+              <div class="threshold"><label for="twoStars"><span class="stars" aria-hidden="true">★★<i>★</i></span> 2 stars</label><div class="number-field"><input id="twoStars" type="number" min="1" max="255" required><span>sec</span></div></div>
+            </div>
+          </section>
+          <section class="panel queue-panel"><div class="panel-heading"><h2>Order queue</h2><span class="count-tag" id="ticket-count"></span></div>
+            <ol id="tickets"></ol><div class="queue-footer"><button id="add-ticket">＋ Add ticket</button></div>
+          </section>
+          <div id="problems" role="status" hidden></div>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <dialog id="dialog"><form id="dialog-form">
+    <div class="panel-heading"><h2 id="dialog-title"></h2><button type="button" class="icon" id="dialog-close" aria-label="Close dialog">×</button></div>
+    <div id="dialog-body"></div><div class="dialog-actions"><button type="button" id="cancel">Cancel</button><button type="submit" class="primary" id="confirm">Save</button></div>
+  </form></dialog>
+  <script type="module" src="editor.js"></script>
+</body>
+</html>

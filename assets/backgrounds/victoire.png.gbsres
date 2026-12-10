@@ -3,11 +3,11 @@
   "id": "683a988e-5993-5f5c-a527-0ddb2e74ec74",
   "name": "victoire",
   "symbol": "bg_victoire",
-  "tileColors": "0017c+014+0010+014+0010+",
+  "tileColors": "0017c+014+0010+014+0038+",
   "filename": "victoire.png",
   "width": 20,
-  "height": 21,
+  "height": 23,
   "imageWidth": 160,
-  "imageHeight": 168,
+  "imageHeight": 184,
   "autoColor": false
 }

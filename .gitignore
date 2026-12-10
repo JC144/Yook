@@ -4,4 +4,11 @@
 !/.tools/restaurant_art.py
 !/.tools/check_campaign.py
 !/.tools/check_service.py
+!/.tools/check_workshop.py
+!/.tools/check_link.py
+!/.tools/localization.py
+!/.tools/build_roms.py
+!/.tools/story_campaign.py
+!/.tools/story_editor.py
+!/.tools/wall_art.py
 /build

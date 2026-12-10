@@ -21,6 +21,45 @@
       }
     },
     {
+      "id": "ac8d6951-4e19-582d-8ea8-753ecc9b15cd",
+      "command": "EVENT_IF",
+      "args": {
+        "condition": {
+          "type": "eq",
+          "valueA": {
+            "type": "variable",
+            "value": "2"
+          },
+          "valueB": {
+            "type": "number",
+            "value": 4
+          }
+        }
+      },
+      "children": {
+        "true": [
+          {
+            "id": "c729c7f7-fc5c-5ea8-9ffa-805360433e89",
+            "command": "EVENT_SWITCH_SCENE",
+            "args": {
+              "sceneId": "5fc3778f-a2c3-52bb-bef0-d831c890da08",
+              "x": {
+                "type": "number",
+                "value": 8
+              },
+              "y": {
+                "type": "number",
+                "value": 6
+              },
+              "direction": "up",
+              "fadeSpeed": "1"
+            }
+          }
+        ],
+        "false": []
+      }
+    },
+    {
       "id": "97ecba17-d66f-5a15-b27a-0e7946c57983",
       "command": "EVENT_IF",
       "args": {
@@ -52,7 +91,7 @@
                 "value": 6
               },
               "direction": "up",
-              "fadeSpeed": "0"
+              "fadeSpeed": "1"
             }
           }
         ],
@@ -89,7 +128,7 @@
                       "value": 10
                     },
                     "direction": "up",
-                    "fadeSpeed": "0"
+                    "fadeSpeed": "1"
                   }
                 }
               ],
@@ -108,7 +147,7 @@
                       "value": 10
                     },
                     "direction": "up",
-                    "fadeSpeed": "0"
+                    "fadeSpeed": "1"
                   }
                 }
               ]

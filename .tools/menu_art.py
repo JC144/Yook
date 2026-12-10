@@ -1,6 +1,7 @@
 """Editable four-colour title portraits and tile strips for the Yook menus."""
 from PIL import Image, ImageDraw
-from draw_art import Canvas, ROOT, ident, label, recipe_pictures, write_json
+from localization import MENU_ALPHABET
+from draw_art import Canvas, LETTERS, ROOT, ident, label, recipe_pictures, write_json
 
 
 # Dark to light. The shared paper colour makes adjacent palettes seamless.
@@ -66,16 +67,17 @@ def portrait(second):
     return im
 
 
-def draw_title():
+def draw_title(tr):
     c = Canvas(224)
     c.im.paste(PAPER, (0, 0, 160, 224))
     d = ImageDraw.Draw(c.im)
     # Enamel sign. The top rim masks the portraits as they rise into view.
-    d.rounded_rectangle((22,65,139,103), radius=10, fill=0)
-    d.rounded_rectangle((20,64,137,100), radius=10, fill=2, outline=0, width=2)
-    d.line((30,67,125,67), fill=3)
+    sign_top = 56
+    d.rounded_rectangle((22,sign_top+1,139,sign_top+39), radius=10, fill=0)
+    d.rounded_rectangle((20,sign_top,137,sign_top+36), radius=10, fill=2, outline=0, width=2)
+    d.line((30,sign_top+3,125,sign_top+3), fill=3)
     for x in (25,132):
-        d.rectangle((x,81,x+1,83), fill=0)
+        d.rectangle((x,sign_top+17,x+1,sign_top+19), fill=0)
     letters = [
         ["1100011","1100011","0110110","0011100","0011100","0011100","0011100"],
         ["00000","00000","01110","11011","11011","11011","01110"],
@@ -88,11 +90,12 @@ def draw_title():
             for y,row in enumerate(glyph):
                 for col,pixel in enumerate(row):
                     if pixel == "1":
-                        xx, yy = x + col*4, 69 + y*4 + shadow
+                        xx, yy = x + col*4, sign_top+5 + y*4 + shadow
                         d.rectangle((xx,yy,xx+3,yy+3), fill=colour)
             x += (len(glyph[0])+1)*4
-    c.tint(16,64,128,40,CLAY)
-    label(c.im,65,118,"START",0)
+    c.tint(16,sign_top,128,40,CLAY)
+    word = tr("title.start")
+    label(c.im,(160-sum(4 if ch==" " else 6 for ch in word))//2,118,word,0)
     c.tint(56,112,48,16,4)  # dedicated palette, pulsed in title_tick
     for i,x in enumerate((32,80)):
         cook = portrait(i)
@@ -114,6 +117,41 @@ def icon(kind):
         d.arc((12,10,23,20),180,360,fill=3,width=2)
         d.line((12,16,23,16),fill=3)
         d.point((18,9), fill=3)
+    elif kind == "plan":
+        d.rounded_rectangle((2,2,29,29),radius=3,fill=2,outline=0,width=2)
+        d.rectangle((6,6,25,25),fill=3,outline=1)
+        for z in (11,20):
+            d.line((z,7,z,24),fill=2)
+            d.line((7,z,24,z),fill=2)
+        d.rectangle((8,8,14,10),fill=1)
+        d.rectangle((8,8,10,14),fill=1)
+        d.rectangle((12,13,19,18),fill=2,outline=0)
+        d.line((13,14,18,14),fill=3)
+        d.line((14,25,17,25),fill=3)
+    elif kind == "stove":
+        # A stockpot over a little enamel oven, with two hotplates and a towel rail.
+        d.rounded_rectangle((2,14,29,29),radius=2,fill=2,outline=0,width=2)
+        d.line((1,15,30,15),fill=0,width=2)
+        d.rounded_rectangle((6,21,23,26),radius=1,fill=1,outline=0)
+        d.line((8,22,17,22),fill=3)
+        for x in (6,11,23):
+            d.rectangle((x,17,x+2,18),fill=0)
+        d.rounded_rectangle((5,7,20,14),radius=3,fill=2,outline=0,width=2)
+        d.line((3,8,6,8),fill=0,width=2)
+        d.line((20,8,22,8),fill=0,width=2)
+        d.line((6,6,19,6),fill=0)
+        d.rectangle((11,4,14,5),fill=1,outline=0)
+        d.line((8,9,8,11),fill=3)
+        d.line((23,13,28,13),fill=1,width=2)
+    elif kind == "link":
+        # Two mirrored 16 px halves fit in the atlas's four remaining tiles.
+        d.rounded_rectangle((1,8,11,22),radius=2,fill=2,outline=0)
+        d.rectangle((3,10,9,15),fill=1,outline=0)
+        d.line((3,18,6,18),fill=0)
+        d.line((4,17,4,19),fill=0)
+        d.point((9,17),fill=0)
+        d.line([(11,15),(13,15),(13,20),(15,20)],fill=0)
+        im.paste(im.crop((0,8,16,24)).transpose(Image.Transpose.FLIP_LEFT_RIGHT),(16,8))
     elif kind == "gear":
         cog = [(12,2),(19,2),(20,6),(23,7),(26,5),(30,10),(27,13),(28,17),
                (31,19),(28,25),(24,24),(21,26),(20,30),(13,30),(12,26),
@@ -164,10 +202,17 @@ def star(filled, paper=3, edge=0, face=2):
     return im
 
 
+# Fit accents in the same seven rows as the capitals, including large titles.
+def menu_shape(ch):
+    accented = {"É":"041f101e10101f", "È":"081f101e10101f", "À":"080e111f111111",
+                "Â":"0a0e111f111111", "Ô":"0a0e111111110e"}
+    return accented.get(ch, LETTERS.get(ch, "00"*7))
+
+
 def draw_menu():
     # Rows 0..17 are visible. The menu copies individual strips on a selection change.
     from restaurant_art import menu_additions
-    c = Canvas(464)
+    c = Canvas(528)
     c.im.paste(PAPER,(0,0,*c.im.size))
     for i,kind in enumerate(("book","gear","phare","halles","cloche","bin")):
         c.paste(icon(kind),i%5*32,144+i//5*32,(CLAY,SAGE,CLAY,SAGE,CLAY,INK)[i])
@@ -179,24 +224,43 @@ def draw_menu():
         for y in range(7):
             n = abs(3-y) if i == 0 else 3-abs(3-y)
             d.line((x+2+n,176+y,x+3+n,176+y),fill=0)
+        # Centre the eight ink rows inside each two-tile carousel arrow strip.
+        for y in range(8):
+            step = min(y,7-y)
+            n = 3-step if i == 0 else step
+            x0 = i*8+2+n
+            d.line((x0,260+y,x0+1,260+y),fill=0)
     # Glyph number is its index in this alphabet. One cell per glyph.
-    for i,ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /:É"):
-        label(c.im, (i%20)*8+1,209+(i//20)*8,"E" if ch=="É" else ch,1)
-        if ch=="É":
-            d.point(((i%20)*8+4,208+(i//20)*8), fill=1)
-    for i,(word,scale) in enumerate([("CAMPAIGN",2),("SETTINGS",2),("LE PHARE",2),
-                                     ("LES HALLES",2),("NIVEAU 1",2),("NIVEAU 2",2),
-                                     ("NIVEAU 3",2),("EFFACER",2),("ANNULER",2)]):
-        width = sum(4 if ch==" " else 6 for ch in word)*scale-scale
-        label(c.im,(160-width)//2,225+i*16,word,0,scale)
+    for i, ch in enumerate(MENU_ALPHABET):
+        for y, bits in enumerate(bytes.fromhex(menu_shape(ch))):
+            for x in range(5):
+                if bits & (16 >> x):
+                    d.point(((i%20)*8+1+x, 209+(i//20)*8+y), 1)
     recipe_pictures(c, CLAY, SAGE, SKIN, INK)
     menu_additions(c)
+    c.paste(icon("plan"),64,400,SKIN)
+    c.paste(icon("stove"),96,400,CLAY)
+    c.paste(icon("link"),128,400,SAGE)
     c.save("menu")
+    # Store doubled glyph rows in ROM. A named kitchen can use any combination
+    # without keeping another font or a strip per restaurant in background VRAM.
+    rows = []
+    for ch in MENU_ALPHABET:
+        expanded = []
+        for bits in bytes.fromhex(menu_shape(ch)):
+            row = sum(3 << (2*i) for i in range(5) if bits & (1<<i))
+            expanded.append(f"0x{row:03x}")
+        rows.append("    {" + ",".join(expanded) + "}, // " + ch)
+    path = ROOT/"plugins/phare/engine/include/menu_lettering.h"
+    path.write_text("// Generated by .tools/menu_art.py from the menu font.\n"
+                    "static const UWORD title_letters[][7] = {\n" + "\n".join(rows) + "\n};\n",
+                    encoding="utf-8")
 
 
-def draw_frontend():
-    for i,(name,colours) in enumerate(PENS):
-        write_json(ROOT/f"project/palettes/yook_{i}.gbsres",
-                   dict(_resourceType="palette",id=ident(f"ui/{i}"),name=name,colors=colours[::-1]))
-    draw_title()
+def draw_frontend(tr, graphics_only):
+    if not graphics_only:
+        for i,(name,colours) in enumerate(PENS):
+            write_json(ROOT/f"project/palettes/yook_{i}.gbsres",
+                       dict(_resourceType="palette",id=ident(f"ui/{i}"),name=name,colors=colours[::-1]))
+    draw_title(tr)
     draw_menu()

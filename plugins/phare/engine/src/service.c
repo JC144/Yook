@@ -3,22 +3,30 @@
 #include <gbdk/platform.h>
 #include "actor.h"
 #include "campaign.h"
+#include "coop.h"
+#include "linked_list.h"
+#include "data/game_globals.h"
 #include "screen_tiles.h"
 #include "collision.h"
 #include "data_manager.h"
 #include "input.h"
 #include "kitchen_menu.h"
-#include "kitchen_layouts.h"
+#include "kitchen_neighbors.h"
+#include "workshop.h"
+#include "wall_tiles.h"
+#include "worktop.h"
 
 // One service tick per vertical blank. The CGB refresh rate is 59.7275 Hz.
 #define FRAMES(s) ((UINT16)(((s) * 5973UL + 50UL) / 100UL))
 #define CHOP_FRAMES FRAMES(1)
 #define STEP_FRAMES 9
+#define HUD_DIGITS_ROW 28
+#define HUD_ROW 16
 
 enum station { NONE = 0, TOMATO_BIN = 'T', BOARD = 'D', CUCUMBER_BIN = 'C', BOWL_STACK = 'B',
     POT = 'M', COUNTER = 'S', PLATE_STACK = 'A', WINDOW = 'G', BIN = 'X', ISLAND_LEFT = 'I',
     ISLAND_RIGHT = 'J', BUN_BIN = 'N', STEAK_BIN = 'K', LETTUCE_BIN = 'L', BURGER_COUNTER = 'U',
-    PANINI_BIN = 'P', MIX_BIN = 'F', PANINI_PRESS = 'H', WAFFLE_IRON = 'W' };
+    PANINI_BIN = 'P', MIX_BIN = 'F', PANINI_PRESS = 'H', WAFFLE_IRON = 'W', GRILL = 'R', MIXER = 'V' };
 enum counter_stage { BARE_COUNTER, PLATE_ON_COUNTER, PLATED_TOMATO, PLATED_CUCUMBER, PLATED_SALAD };
 
 typedef struct {
@@ -35,9 +43,12 @@ typedef struct {
     UINT16 age;
     UBYTE active, picture, cell, strip;
 } cooker_t;
-static cooker_t cookers[2];
-static const char *layout;
-static UBYTE board_cell, salad_cell, burger_cell, shelves[2], burger_stage;
+enum appliance { SOUP_POT, STEAK_GRILL, SANDWICH_PRESS, IRON, APPLIANCES };
+static cooker_t cookers[APPLIANCES];
+static const char * const layout = design.cells;
+typedef struct { UBYTE cell, item, frames; } prep_t;
+static prep_t cutting, mixing;
+static UBYTE salad_cell, burger_cell, shelves[2], burger_stage, salad_dish;
 static UBYTE first_dish, second_dish;
 
 // The shared service script routes these outcomes to the corresponding scene.
@@ -45,20 +56,26 @@ enum service_state { SERVICE_RUNNING, SERVICE_WON, SERVICE_EXPIRED, SERVICE_ABAN
 UBYTE service_state;
 static UBYTE served, seconds_left, next_ticket, tickets[2];
 static UINT16 second_phase;
-static UBYTE hand, board, chopped_frames, counter_stage;
+static UBYTE counter_stage;
 static UBYTE island_dishes[2];
-static UBYTE cell_x, cell_y, step, facing, alert_frames;
-static INT8 step_x, step_y;
+typedef struct {
+    actor_t *actor;
+    UBYTE cell_x, cell_y, step, facing, hand;
+    INT8 step_x, step_y;
+} chef_t;
+static chef_t chefs[2], *chef;
+static UBYTE alert_frames;
 static void stamp_cell(UBYTE sx, UBYTE sy, UBYTE cell) {
-    stamp(sx, sy, (cell % 10)*2, (cell / 10)*2, 2, 2);
+    kitchen_blit(sx, sy, (cell % 10)*2, (cell / 10)*2, 2, 2);
 }
 
 static void digit(UBYTE value, UBYTE row, UBYTE x, UBYTE y) {
-    stamp(value, row, x, y, 1, 1);
+    // Centered HUD digits span two tile rows. Result digits fit in one.
+    if (row == HUD_DIGITS_ROW) kitchen_blit(value, row, x, y, 1, 2);
+    else stamp(value, row, x, y, 1, 1);
 }
 
-static void clock_digits(UBYTE row, UBYTE x, UBYTE y) {
-    UBYTE seconds = seconds_left;
+static void clock_digits(UBYTE seconds, UBYTE row, UBYTE x, UBYTE y) {
     UBYTE minutes = 0;
     while (seconds >= 60) { minutes++; seconds -= 60; }
     digit(minutes, row, x, y);
@@ -66,42 +83,54 @@ static void clock_digits(UBYTE row, UBYTE x, UBYTE y) {
     digit(seconds % 10, row, x+3, y);
 }
 
-static void draw_hand(void) {
-    if (hand < BUN) stamp(hand * 2, 18, 18, 16, 2, 2);
+static void draw_item(UBYTE item, UBYTE x, UBYTE y) {
+    if (item < BUN) kitchen_blit(item * 2, 18, x, y, 2, 2);
     else {
-        UBYTE i = hand - BUN;
-        stamp((i % 10)*2, 30+(i / 10)*2, 18, 16, 2, 2);
+        UBYTE i = item - BUN;
+        kitchen_blit((i % 10)*2, 30+(i / 10)*2, x, y, 2, 2);
     }
 }
 
 static void draw_tickets(void) {
     for (UBYTE i = 0; i != 2; i++) {
-        UBYTE type = tickets[i] == first_dish ? 1 : tickets[i] == second_dish ? 2 : 0;
-        stamp(type * 6, 26, i ? 14 : 7, 14, 6, 2);
+        UBYTE dish = tickets[i], x = i ? 14 : 7;
+        if (restaurant == CUSTOM_KITCHEN && dish >= BURGER) {
+            UBYTE index = dish == BURGER ? 0 : dish == SIDE_SALAD ? 1 : dish == HOT_PANINI ? 2 : 3;
+            kitchen_blit(index%3 * 6, 50 + index/3 * 2, x, 14, 6, 2);
+        } else {
+            UBYTE type = dish == first_dish ? 1 : dish == second_dish ? 2 : 0;
+            kitchen_blit(type * 6, 26, x, 14, 6, 2);
+        }
     }
 }
 
-static void draw_board(void) {
+static void draw_board(prep_t *p) {
     UBYTE picture = 0;
-    if (board) {
-        picture = board == CUCUMBER ? 5 : 1;
-        if (chopped_frames >= CHOP_FRAMES) picture += 3;
-        else picture += chopped_frames / 20;
+    if (p->item) {
+        picture = p->item == CUCUMBER ? 5 : 1;
+        if (p->frames >= CHOP_FRAMES) picture += 3;
+        else picture += p->frames / 20;
     }
-    stamp_cell(picture * 2, 20, board_cell);
+    stamp_cell(picture * 2, restaurant == CUSTOM_KITCHEN && p == &mixing ? 34 : 20, p->cell);
 }
 
 static void draw_cooker(cooker_t *c) {
     UBYTE picture = 0;
     if (c->active) {
         if (c->age >= c->rule->burnt) picture = 5;
+        else if (c == &cookers[STEAK_GRILL] && c->age >= c->rule->warn)
+            picture = 6 + ((c->age >> 3) & 1);
         else if (c->age >= c->rule->ready)
             picture = 3 + ((c->age >> (c->age >= c->rule->warn ? 2 : 4)) & 1);
         else picture = 1 + ((c->age >> 4) & 1);
     }
     if (picture != c->picture) {
-        stamp_cell(picture * 2, c->strip, c->cell);
         c->picture = picture;
+        if ((c == &cookers[STEAK_GRILL] || c == &cookers[SOUP_POT]) && worktop_fixture(c->cell,picture)) return;
+        if (restaurant == CUSTOM_KITCHEN && c != &cookers[SOUP_POT]) {
+            if (picture) kitchen_blit(picture,44,(c->cell%10)*2+1,(c->cell/10)*2,1,1);
+            else design_cell(layout[c->cell], c->cell, FALSE);
+        } else stamp_cell(picture * 2, c->strip, c->cell);
     }
 }
 
@@ -127,7 +156,7 @@ static void crackle(void) {
 
 static void reject(void) {
     chime(0x20, 3);
-    stamp(10, 28, 12, 17, 1, 1);
+    kitchen_blit(10, 28, 12, 17, 1, 1);
     alert_frames = 12;
 }
 
@@ -141,62 +170,65 @@ static void advance_cooker(cooker_t *c) {
 }
 
 static UBYTE front_station(void) {
-    INT8 x = cell_x, y = cell_y;
-    if (facing == DIR_UP) y--;
-    if (facing == DIR_DOWN) y++;
-    if (facing == DIR_LEFT) x--;
-    if (facing == DIR_RIGHT) x++;
+    INT8 x = chef->cell_x, y = chef->cell_y;
+    if (chef->facing == DIR_UP) y--;
+    if (chef->facing == DIR_DOWN) y++;
+    if (chef->facing == DIR_LEFT) x--;
+    if (chef->facing == DIR_RIGHT) x++;
+    if ((UBYTE)x >= 10 || (UBYTE)y >= 7) return NONE;
     return layout[(UBYTE)y * 10 + (UBYTE)x];
 }
 
-static void move_chef(void) {
-    if (!step) {
-        if (INPUT_RECENT_UP) facing = DIR_UP;
-        else if (INPUT_RECENT_DOWN) facing = DIR_DOWN;
-        else if (INPUT_RECENT_LEFT) facing = DIR_LEFT;
-        else if (INPUT_RECENT_RIGHT) facing = DIR_RIGHT;
+static void move_chef(UBYTE direction) {
+    if (!chef->step) {
+        if ((direction & J_UP)) chef->facing = DIR_UP;
+        else if ((direction & J_DOWN)) chef->facing = DIR_DOWN;
+        else if ((direction & J_LEFT)) chef->facing = DIR_LEFT;
+        else if ((direction & J_RIGHT)) chef->facing = DIR_RIGHT;
         else return;
-        actor_set_dir(&PLAYER, facing, FALSE);
-        step_x = (facing == DIR_RIGHT) - (facing == DIR_LEFT);
-        step_y = (facing == DIR_DOWN) - (facing == DIR_UP);
-        UBYTE x = cell_x + step_x, y = cell_y + step_y;
-        if (y >= 7 || x >= 10 || (tile_at(x*2, y*2) & COLLISION_ALL)) return;
-        step = STEP_FRAMES;
+        actor_set_dir(chef->actor, chef->facing, FALSE);
+        chef->step_x = (chef->facing == DIR_RIGHT) - (chef->facing == DIR_LEFT);
+        chef->step_y = (chef->facing == DIR_DOWN) - (chef->facing == DIR_UP);
+        UBYTE x = chef->cell_x + chef->step_x, y = chef->cell_y + chef->step_y;
+        if (y >= 7 || x >= 10) return;
+        UBYTE target = layout[y*10+x];
+        if (target != '.' && target != '@') return;
+        chef->step = STEP_FRAMES;
     }
     // Eight 2 px increments and a one-frame landing give a 0.15 s cadence.
-    if (step > 1) {
-        PLAYER.pos.x += step_x * PX_TO_SUBPX(2);
-        PLAYER.pos.y += step_y * PX_TO_SUBPX(2);
+    if (chef->step > 1) {
+        chef->actor->pos.x += chef->step_x * PX_TO_SUBPX(2);
+        chef->actor->pos.y += chef->step_y * PX_TO_SUBPX(2);
     }
-    if (--step == 0) {
-        cell_x += step_x;
-        cell_y += step_y;
+    if (--chef->step == 0) {
+        chef->cell_x += chef->step_x;
+        chef->cell_y += chef->step_y;
     }
 }
 
-static UBYTE board_transfer(void) {
-    if (!board && (hand == TOMATO || hand == CUCUMBER || hand == WAFFLE_MIX)) {
-        board = hand;
-        hand = EMPTY;
-        chopped_frames = 0;
-    } else if (!hand && board && chopped_frames == CHOP_FRAMES) {
-        hand = board == TOMATO ? CUT_TOMATO : board == WAFFLE_MIX ? BATTER : CUT_CUCUMBER;
-        board = EMPTY;
-        chopped_frames = 0;
+static UBYTE board_transfer(prep_t *p) {
+    if (!p->item && (p == &mixing ? chef->hand == WAFFLE_MIX : chef->hand == TOMATO || chef->hand == CUCUMBER)) {
+        p->item = chef->hand;
+        chef->hand = EMPTY;
+        p->frames = 0;
+    } else if (!chef->hand && p->item && p->frames == CHOP_FRAMES) {
+        chef->hand = p->item == TOMATO ? CUT_TOMATO : p->item == WAFFLE_MIX ? BATTER : CUT_CUCUMBER;
+        p->item = EMPTY;
+        p->frames = 0;
     } else return FALSE;
-    draw_board();
+    draw_board(p);
     return TRUE;
 }
 
 static UBYTE cooker_transfer(cooker_t *c) {
-    if (!c->active && hand == c->rule->raw) {
-        hand = EMPTY;
+    if (!c->active && chef->hand == c->rule->raw) {
+        chef->hand = EMPTY;
         c->active = TRUE;
         c->age = 0;
-    } else if (c->active && hand == c->rule->vessel && c->age >= c->rule->ready && c->age < c->rule->burnt) {
-        hand = c->rule->cooked;
+    } else if (c->active && chef->hand == c->rule->vessel && c->age >= c->rule->ready && c->age < c->rule->burnt) {
+        chef->hand = c->rule->cooked;
         c->active = FALSE;
-    } else if (c->active && !hand && c->age >= c->rule->burnt) {
+    } else if (c->active && !chef->hand && c->age >= c->rule->burnt) {
         c->active = FALSE;
     } else return FALSE;
     draw_cooker(c);
@@ -204,68 +236,74 @@ static UBYTE cooker_transfer(cooker_t *c) {
 }
 
 static UBYTE counter_transfer(void) {
-    if (hand == EMPTY_PLATE && counter_stage == BARE_COUNTER) {
+    if (chef->hand == EMPTY_PLATE && counter_stage == BARE_COUNTER) {
         counter_stage = PLATE_ON_COUNTER;
-        hand = EMPTY;
-    } else if (hand == CUT_TOMATO && (counter_stage == PLATE_ON_COUNTER || counter_stage == PLATED_CUCUMBER)) {
+        chef->hand = EMPTY;
+    } else if (chef->hand == CUT_TOMATO && (counter_stage == PLATE_ON_COUNTER || counter_stage == PLATED_CUCUMBER)) {
         counter_stage = counter_stage == PLATE_ON_COUNTER ? PLATED_TOMATO : PLATED_SALAD;
-        hand = EMPTY;
-    } else if (hand == (restaurant == FAST_FOOD ? LETTUCE : CUT_CUCUMBER) &&
+        chef->hand = EMPTY;
+    } else if ((chef->hand == LETTUCE || chef->hand == CUT_CUCUMBER) &&
                (counter_stage == PLATE_ON_COUNTER || counter_stage == PLATED_TOMATO)) {
+        salad_dish = chef->hand == LETTUCE ? SIDE_SALAD : SALAD;
         counter_stage = counter_stage == PLATE_ON_COUNTER ? PLATED_CUCUMBER : PLATED_SALAD;
-        hand = EMPTY;
-    } else if (!hand && (counter_stage == PLATE_ON_COUNTER || counter_stage == PLATED_SALAD)) {
-        hand = counter_stage == PLATED_SALAD ? second_dish : EMPTY_PLATE;
+        chef->hand = EMPTY;
+    } else if (!chef->hand && (counter_stage == PLATE_ON_COUNTER || counter_stage == PLATED_SALAD)) {
+        chef->hand = counter_stage == PLATED_SALAD ? salad_dish : EMPTY_PLATE;
         counter_stage = BARE_COUNTER;
     } else return FALSE;
-    stamp_cell(counter_stage * 2, 24, salad_cell);
+    if (counter_stage == BARE_COUNTER && worktop_fixture(salad_cell,0)) return TRUE;
+    if (restaurant == CUSTOM_KITCHEN && salad_dish == SIDE_SALAD && counter_stage >= PLATED_CUCUMBER)
+        draw_item(counter_stage == PLATED_SALAD ? SIDE_SALAD : LETTUCE, (salad_cell%10)*2, (salad_cell/10)*2);
+    else stamp_cell(counter_stage * 2, 24, salad_cell);
     return TRUE;
 }
 
 static UBYTE burger_transfer(void) {
     enum { NO_BUN, OPEN_BUN, WITH_STEAK, WITH_TOMATO, COMPLETE };
-    if (hand == BUN && burger_stage == NO_BUN) burger_stage = OPEN_BUN;
-    else if (hand == GRILLED_STEAK && (burger_stage == OPEN_BUN || burger_stage == WITH_TOMATO))
+    if (chef->hand == BUN && burger_stage == NO_BUN) burger_stage = OPEN_BUN;
+    else if (chef->hand == GRILLED_STEAK && (burger_stage == OPEN_BUN || burger_stage == WITH_TOMATO))
         burger_stage = burger_stage == OPEN_BUN ? WITH_STEAK : COMPLETE;
-    else if (hand == CUT_TOMATO && (burger_stage == OPEN_BUN || burger_stage == WITH_STEAK))
+    else if (chef->hand == CUT_TOMATO && (burger_stage == OPEN_BUN || burger_stage == WITH_STEAK))
         burger_stage = burger_stage == OPEN_BUN ? WITH_TOMATO : COMPLETE;
-    else if (!hand && (burger_stage == COMPLETE || burger_stage == OPEN_BUN)) {
-        hand = burger_stage == COMPLETE ? BURGER : BUN;
+    else if (!chef->hand && (burger_stage == COMPLETE || burger_stage == OPEN_BUN)) {
+        chef->hand = burger_stage == COMPLETE ? BURGER : BUN;
         burger_stage = NO_BUN;
         stamp_cell(0, 36, burger_cell);
         return TRUE;
     } else return FALSE;
-    hand = EMPTY;
+    chef->hand = EMPTY;
     stamp_cell(burger_stage*2, 36, burger_cell);
     return TRUE;
 }
 
 static UBYTE ready_dish(UBYTE item) {
-    return item == first_dish || item == second_dish;
+    return item == SOUP || item == SALAD || item == BURGER || item == SIDE_SALAD || item == HOT_PANINI || item == WAFFLE;
 }
 
 static UBYTE island_transfer(UBYTE slot) {
     UBYTE cell = shelves[slot];
-    if (ready_dish(hand) && island_dishes[slot] == EMPTY) {
-        island_dishes[slot] = hand;
-        stamp_cell(hand == first_dish ? 12 : 14, 22, cell);
-        hand = EMPTY;
-    } else if (hand == EMPTY && island_dishes[slot] != EMPTY) {
-        hand = island_dishes[slot];
+    if (ready_dish(chef->hand) && island_dishes[slot] == EMPTY) {
+        island_dishes[slot] = chef->hand;
+        if (restaurant == CUSTOM_KITCHEN) draw_item(chef->hand, (cell%10)*2, (cell/10)*2);
+        else stamp_cell(chef->hand == first_dish ? 12 : 14, 22, cell);
+        chef->hand = EMPTY;
+    } else if (chef->hand == EMPTY && island_dishes[slot] != EMPTY) {
+        chef->hand = island_dishes[slot];
         island_dishes[slot] = EMPTY;
-        stamp_cell((cell % 10)*2, (cell / 10)*2, cell);
+        if (restaurant == CUSTOM_KITCHEN) design_cell(layout[cell], cell, FALSE);
+        else stamp_cell((cell % 10)*2, (cell / 10)*2, cell);
     } else return FALSE;
     return TRUE;
 }
 
 static UBYTE deliver(void) {
-    if (!ready_dish(hand)) return FALSE;
-    if (tickets[0] == hand) tickets[0] = tickets[1];
-    else if (tickets[1] != hand) return FALSE;
+    if (!ready_dish(chef->hand)) return FALSE;
+    if (tickets[0] == chef->hand) tickets[0] = tickets[1];
+    else if (tickets[1] != chef->hand) return FALSE;
     tickets[1] = next_ticket < active_level.count ? active_level.orders[next_ticket++] : EMPTY;
-    hand = EMPTY;
+    chef->hand = EMPTY;
     served++;
-    digit(served, 28, 8, 17);
+    digit(served, HUD_DIGITS_ROW, 8, HUD_ROW);
     draw_tickets();
     chime(0x90, 7);
     if (served == active_level.count) service_state = SERVICE_WON;
@@ -284,59 +322,117 @@ static UBYTE transfer(UBYTE station) {
         case LETTUCE_BIN: supply = LETTUCE; break;
         case PANINI_BIN: supply = COLD_PANINI; break;
         case MIX_BIN: supply = WAFFLE_MIX; break;
-        case BOARD: return board_transfer();
-        case POT: case PANINI_PRESS: return cooker_transfer(&cookers[0]);
-        case WAFFLE_IRON: return cooker_transfer(&cookers[1]);
+        case BOARD: return board_transfer(&cutting);
+        case MIXER: return board_transfer(&mixing);
+        case POT: return cooker_transfer(&cookers[SOUP_POT]);
+        case GRILL: return cooker_transfer(&cookers[STEAK_GRILL]);
+        case PANINI_PRESS: return cooker_transfer(&cookers[SANDWICH_PRESS]);
+        case WAFFLE_IRON: return cooker_transfer(&cookers[IRON]);
         case BURGER_COUNTER: return burger_transfer();
         case COUNTER: return counter_transfer();
         case ISLAND_LEFT: return island_transfer(0);
         case ISLAND_RIGHT: return island_transfer(1);
         case WINDOW: return deliver();
         case BIN:
-            if (!hand) return FALSE;
-            hand = EMPTY;
+            if (!chef->hand) return FALSE;
+            chef->hand = EMPTY;
             return TRUE;
         default: return FALSE;
     }
-    if (hand) return FALSE;
-    hand = supply;
+    if (chef->hand) return FALSE;
+    chef->hand = supply;
     return TRUE;
 }
 
-static void chop(UBYTE station) {
-    if (station == BOARD && !hand && board && chopped_frames < CHOP_FRAMES) {
-        chopped_frames++;
-        if (chopped_frames == 20 || chopped_frames == 40 || chopped_frames == CHOP_FRAMES)
-            draw_board();
-    } else if (INPUT_B_PRESSED) reject();
+static void chop(UBYTE station, UBYTE pressed) {
+    prep_t *p = station == MIXER ? &mixing : &cutting;
+    if ((station == BOARD || station == MIXER) && !chef->hand && p->item && p->frames < CHOP_FRAMES) {
+        p->frames++;
+        if (p->frames == 20 || p->frames == 40 || p->frames == CHOP_FRAMES) draw_board(p);
+    } else if (pressed & J_B) reject();
+}
+
+static UBYTE is_wall(char code) {
+    return code == '#' || (code >= '1' && code <= '4');
+}
+
+static const UBYTE *wall_parts(UBYTE cell, UBYTE style) {
+    return wall_quadrants[style] + 4*kitchen_neighbors(cell);
+}
+
+void load_wall_tiles(void) BANKED {
+    VBK_REG = 1;
+    set_bkg_data(WALL_TILE_START, WALL_TILE_COUNT, (const UBYTE *)wall_pixels);
+    VBK_REG = 0;
+}
+
+void draw_linked_wall(UBYTE cell, UBYTE style, UBYTE editing) BANKED {
+    UBYTE x = cell % 10, y = cell / 10;
+    const UBYTE *parts = wall_parts(cell, style);
+    UBYTE tiles[4], attrs[4];
+    for (UBYTE i = 0; i < 4; i++) {
+        UBYTE part = parts[i];
+        tiles[i] = WALL_TILE_START + (part & 63);
+        attrs[i] = 8 | (editing ? 3 : wall_palettes[style]) | ((part >> 1) & 0x60);
+    }
+    set_bkg_tiles(2*x,2*y,2,2,tiles);
+    VBK_REG = 1;
+    set_bkg_tiles(2*x,2*y,2,2,attrs);
+    VBK_REG = 0;
 }
 
 static void setup_kitchen(void) {
-    layout = quay_layout;
     first_dish = SOUP;
     second_dish = SALAD;
-    cookers[0].rule = &soup_pot;
+    cookers[SOUP_POT].rule = &soup_pot;
+    cookers[STEAK_GRILL].rule = &grill;
+    cookers[SANDWICH_PRESS].rule = &press;
+    cookers[IRON].rule = &iron;
     if (restaurant == FAST_FOOD) {
-        layout = fast_food_layout;
         first_dish = BURGER;
         second_dish = SIDE_SALAD;
-        cookers[0].rule = &grill;
     } else if (restaurant == FOOD_TRUCK) {
-        layout = food_truck_layout;
         first_dish = HOT_PANINI;
         second_dish = WAFFLE;
-        cookers[0].rule = &press;
-        cookers[1].rule = &iron;
     }
-    cookers[0].strip = 22;
-    cookers[1].strip = 34;
-    for (UBYTE i = 0; i < 2; i++) cookers[i].active = cookers[i].picture = 0;
-    for (UBYTE i = 0; i < 70; i++) {
-        switch (layout[i]) {
-            case '@': cell_x = i % 10; cell_y = i / 10; break;
-            case BOARD: board_cell = i; break;
-            case POT: case PANINI_PRESS: cookers[0].cell = i; break;
-            case WAFFLE_IRON: cookers[1].cell = i; break;
+    for (UBYTE i = 0; i < APPLIANCES; i++) {
+        cookers[i].active = cookers[i].picture = 0;
+        cookers[i].strip = i == IRON ? 34 : 22;
+    }
+    UBYTE used[8] = {0}, walls_loaded = FALSE;
+    for (UBYTE i = 0; i < CELL_COUNT; i++) {
+        char tile = layout[i];
+        if (!is_wall(tile) || (tile == '#' && restaurant != CUSTOM_KITCHEN)) continue;
+        const UBYTE *parts = wall_parts(i, tile == '#' ? 0 : tile - '0');
+        for (UBYTE q = 0; q != 4; q++) {
+            UBYTE id = parts[q] & 63;
+            used[id >> 3] |= 1u << (id & 7);
+        }
+        walls_loaded = TRUE;
+    }
+    if (walls_loaded) load_wall_tiles();
+    UBYTE full = worktop_init(used);
+    if (full) {
+        if (restaurant == CUSTOM_KITCHEN) kitchen_blit(0,14,0,14,20,4);
+        else kitchen_blit(0,0,0,0,20,18);
+    }
+    for (UBYTE i = 0; i < CELL_COUNT; i++) {
+        char tile = layout[i];
+        // Native boards already contain their connected Original walls.
+        if (is_wall(tile) && (tile != '#' || restaurant == CUSTOM_KITCHEN)) {
+            draw_linked_wall(i, tile == '#' ? 0 : tile - '0', FALSE);
+        }
+        else if (restaurant == CUSTOM_KITCHEN) design_cell(tile, i, FALSE);
+        else if (restaurant == HALLES && (i == 62 || i == 65 || i == 68)) stamp_cell(18,18,i);
+        else worktop_fixture(i,0);
+        switch (tile) {
+            case '@': chef->cell_x = i % 10; chef->cell_y = i / 10; break;
+            case BOARD: cutting.cell = i; break;
+            case MIXER: mixing.cell = i; break;
+            case POT: cookers[SOUP_POT].cell = i; break;
+            case GRILL: cookers[STEAK_GRILL].cell = i; break;
+            case PANINI_PRESS: cookers[SANDWICH_PRESS].cell = i; break;
+            case WAFFLE_IRON: cookers[IRON].cell = i; break;
             case COUNTER: salad_cell = i; break;
             case BURGER_COUNTER: burger_cell = i; break;
             case ISLAND_LEFT: shelves[0] = i; break;
@@ -345,52 +441,95 @@ static void setup_kitchen(void) {
     }
 }
 
+static void place_chef(void) {
+    chef->hand = chef->step = 0;
+    chef->facing = DIR_UP;
+    chef->actor->pos.x = PX_TO_SUBPX((UINT16)chef->cell_x*16);
+    chef->actor->pos.y = PX_TO_SUBPX((UINT16)chef->cell_y*16+8); // Midline actor anchor.
+    actor_set_dir(chef->actor, chef->facing, FALSE);
+}
+
 void service_init(void) BANKED {
     fixed_camera();
+    chef = &chefs[0];
+    chef->actor = &PLAYER;
     setup_kitchen();
-    facing = DIR_UP;
-    PLAYER.pos.x = PX_TO_SUBPX((UINT16)cell_x*16);
-    PLAYER.pos.y = PX_TO_SUBPX((UINT16)cell_y*16+8); // Midline actor anchor.
-    actor_set_dir(&PLAYER, facing, FALSE);
+    place_chef();
+    if (coop_role) {
+        // Built-in kitchens have no NPCs. Share the player's tiles and use
+        // the blue animation set for the second actor in the render list.
+        actor_t *partner = &actors[1];
+        *partner = PLAYER;
+        partner->flags = ACTOR_FLAG_ACTIVE;
+        partner->collision_group = 0;
+        DL_PUSH_HEAD(actors_active_head, partner);
+        load_animations(partner->sprite.ptr, partner->sprite.bank, STATE_PARTNER, partner->animations);
+        chef = &chefs[1];
+        chef->actor = partner;
+        UBYTE start = chefs[0].cell_y * 10 + chefs[0].cell_x;
+        UBYTE next = start;
+        if (start % 10 < 9 && layout[start+1] == '.') next++;
+        else if (start % 10 && layout[start-1] == '.') next--;
+        else if (start < 60 && layout[start+10] == '.') next += 10;
+        else if (start >= 10 && layout[start-10] == '.') next -= 10;
+        chef->cell_x = next % 10;
+        chef->cell_y = next / 10;
+        place_chef();
+    }
     seconds_left = active_level.seconds;
     kitchen_menu_close();
     service_state = SERVICE_RUNNING;
-    step = served = 0;
+    served = 0;
     second_phase = 0;
-    hand = board = chopped_frames = burger_stage = alert_frames = 0;
+    cutting.item = mixing.item = cutting.frames = mixing.frames = burger_stage = alert_frames = 0;
     counter_stage = BARE_COUNTER;
     island_dishes[0] = island_dishes[1] = EMPTY;
     tickets[0] = active_level.orders[0];
-    tickets[1] = active_level.orders[1];
+    tickets[1] = active_level.count > 1 ? active_level.orders[1] : EMPTY;
     next_ticket = 2;
-    clock_digits(28, 2, 17);
-    digit(active_level.count, 28, 10, 17);
+    clock_digits(seconds_left, HUD_DIGITS_ROW, 2, HUD_ROW);
+    digit(active_level.count, HUD_DIGITS_ROW, 10, HUD_ROW);
     draw_tickets();
-    if (restaurant == HALLES) {
-        for (UBYTE x=2; x<=8; x+=3) stamp(18,18,x*2,12,2,2);
+}
+
+static void play_chef(UBYTE player, UBYTE direction, UBYTE held, UBYTE pressed) {
+    chef = &chefs[player];
+    move_chef(direction);
+    UBYTE station = chef->step ? NONE : front_station();
+    if (pressed & J_A) {
+        if (transfer(station)) {
+            if (player == (coop_role == GUEST)) draw_item(chef->hand, 18, 16);
+        } else reject();
     }
+    if (held & J_B) chop(station, pressed);
 }
 
 void service_tick(void) BANKED {
-    UBYTE action = kitchen_menu_input();
-    if (action == LEAVE_SERVICE) service_state = SERVICE_ABANDONED;
-    if (action != CONTINUE_SERVICE) return;
-    if (alert_frames && --alert_frames == 0) stamp(0, 18, 12, 17, 1, 1);
-    advance_cooker(&cookers[0]);
-    if (restaurant == FOOD_TRUCK) advance_cooker(&cookers[1]);
-    move_chef();
-    UBYTE station = step ? NONE : front_station();
-    if (INPUT_A_PRESSED) {
-        if (transfer(station)) draw_hand();
-        else reject();
+    UBYTE keys = joy_pressed;
+    if (coop_role) {
+        UBYTE tick = coop_frame();
+        if (tick == COOP_LEFT) service_state = SERVICE_ABANDONED;
+        if (tick != COOP_STEP) return;
+        keys = coop_inputs[0].pressed | coop_inputs[1].pressed;
     }
-    if (INPUT_B) chop(station);
+    UBYTE action = kitchen_menu_input(keys);
+    if (action == LEAVE_SERVICE) {
+        service_state = SERVICE_ABANDONED;
+        if (coop_role) coop_leave();
+    }
+    if (action != CONTINUE_SERVICE) return;
+    if (alert_frames && --alert_frames == 0) kitchen_blit(0, 18, 12, 17, 1, 1);
+    for (UBYTE i = 0; i < APPLIANCES; i++) advance_cooker(&cookers[i]);
+    if (coop_role) {
+        for (UBYTE i = 0; i < 2 && service_state == SERVICE_RUNNING; i++)
+            play_chef(i, coop_inputs[i].held, coop_inputs[i].held, coop_inputs[i].pressed);
+    } else play_chef(0, recent_joy ? recent_joy : joy, joy, keys);
     // Resolve the pass before testing the deadline on this same frame.
     second_phase += 100;
     if (second_phase >= 5973) {
         second_phase -= 5973;
         seconds_left--;
-        clock_digits(28, 2, 17);
+        clock_digits(seconds_left, HUD_DIGITS_ROW, 2, HUD_ROW);
         if (!seconds_left && service_state == SERVICE_RUNNING) service_state = SERVICE_EXPIRED;
     }
     if (service_state == SERVICE_WON) campaign_finish(seconds_left, second_phase);
@@ -401,8 +540,14 @@ void service_result(void) BANKED {
     digit(served, 18, 14, 12);
     digit(active_level.count, 18, 16, 12);
     if (service_state == SERVICE_WON) {
-        clock_digits(18, 14, 15);
+        clock_digits(seconds_left, 18, 14, 15);
         for (UBYTE i=0; i<3; i++)
             stamp(i < earned_stars ? 2 : 0,19,6+3*i,8,2,2);
+    }
+    if (workshop_play == DESIGN_TEST) {
+        if (service_state == SERVICE_EXPIRED) workshop_elapsed = active_level.seconds;
+        stamp(0,21,0,15,20,1);
+        clock_digits(workshop_elapsed,18,14,15);
+        stamp(0,22,0,17,20,1);
     }
 }

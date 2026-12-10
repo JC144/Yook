@@ -3,15 +3,23 @@ import argparse
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image
-from check_service import Pad, RESULT_PLATES_Y, ROOT, FLOOR, POSTS, COMPLETE_SAVE
+from PIL import Image, ImageChops
+from check_service import Pad, HUD_TEXT_Y, RESULT_PLATES_Y, ROOT, FLOOR, POSTS, COMPLETE_SAVE
 from restaurant_art import layout
+from story_campaign import EDITOR, read
+
+
+CARD_STARS_Y = 96
 
 
 def arrows(p, left, right):
+    screen = p.gb.screen.image
+    middle = screen.height // 2
     for x, expected in ((8,left),(144,right)):
-        tile = p.gb.screen.image.crop((x,88,x+8,96))
-        assert (tile.getcolors(1) is None) == expected
+        tile = screen.crop((x,middle-8,x+8,middle+8)).convert("RGB")
+        paper = tile.getpixel((0,0))
+        rows = [y for y in range(16) if any(tile.getpixel((col,y))!=paper for col in range(8))]
+        assert rows == (list(range(4,12)) if expected else []), (x,rows)
 
 
 def medals(p, row, expected):
@@ -35,6 +43,61 @@ def main_menu(p):
     arrows(p,False,True)
 
 
+def transition_frames(p, button, count):
+    p.gb.button(button, 2)
+    frames = []
+    for _ in range(count):
+        p.frames(1)
+        frames.append(p.gb.screen.image.convert("RGB"))
+    return frames
+
+
+def foreground(frame):
+    paper = Image.new("RGB", frame.size, frame.getpixel((0, 0)))
+    return ImageChops.difference(frame, paper).convert("L").point(lambda v: 255 if v else 0)
+
+
+def check_fade(frames, source, target):
+    # Fading can merge colours. Ink must stay inside the outgoing silhouette
+    # until the first incoming image, then inside the incoming silhouette.
+    outgoing, incoming = foreground(source), foreground(target)
+    arrived = False
+    for i, frame in enumerate(frames):
+        ink = foreground(frame)
+        if not arrived and not ImageChops.subtract(ink, outgoing).getbbox():
+            continue
+        arrived = True
+        assert not ImageChops.subtract(ink, incoming).getbbox(), ("scene transition", i)
+    assert arrived
+
+
+def check_menu_transitions(p):
+    history = p.gb.screen.image.convert("RGB")
+    for item in range(4):
+        for key in (("right", "a", "b") if item else ("a", "b")):
+            before = p.gb.screen.image.convert("RGB").tobytes()
+            frames = transition_frames(p, key, 16)
+            after = frames[-1].tobytes()
+            assert before != after, (item, key)
+            for i, frame in enumerate(frames):
+                assert frame.getcolors(1) or frame.tobytes() in (before, after), (item, key, i)
+
+    last_card = p.gb.screen.image.convert("RGB")
+    back = transition_frames(p, "b", 48)
+    p.frames(80)
+    title = p.gb.screen.image.convert("RGB")
+    # The cooks rise only after the title has faded in.
+    opening = title.copy()
+    opening.paste(title.getpixel((0, 0)), (0, 0, 160, 56))
+    sign = (20, 56, 140, 96)
+    first_title = next(i for i, frame in enumerate(back)
+                       if frame.crop(sign).tobytes() == title.crop(sign).tobytes())
+    check_fade(back[:first_title+1], last_card, opening)
+    forward = transition_frames(p, "start", 48)
+    check_fade(forward, title, history)
+    assert forward[-1].tobytes() == history.tobytes()
+
+
 def check_locked_restaurants(p):
     for i in range(3):
         p.tap("right")
@@ -47,7 +110,14 @@ def check_locked_restaurants(p):
 
 def kitchen(p, orders):
     p.floor, p.posts, p.position = FLOOR, POSTS, (4,5)
-    if "B" in orders:
+    if orders == "BVBVB":  # First Fast-food service, with its own floor plan.
+        p.floor = read(EDITOR / "story.json")["restaurants"][0]["levels"][0]["layout"]
+        p.position = (3,2)
+        p.posts = {"steak": ((1,1),"left"), "pot": ((1,2),"left"), "bun": ((1,5),"left"),
+                   "burger": ((1,4),"left"), "plates": ((1,3),"left"), "tomato": ((1,1),"up"),
+                   "board": ((2,1),"up"), "lettuce": ((3,1),"up"), "counter": ((4,1),"up"),
+                   "pass": ((2,4),"right")}
+    elif "B" in orders:
         p.floor = layout("fast_food")
         p.posts = dict(POSTS, steak=((1,1),"left"), bun=((1,5),"left"), burger=((1,4),"left"),
                        lettuce=((6,1),"up"), plates=((7,5),"down"), counter=((8,5),"right"))
@@ -117,11 +187,20 @@ def parallel_truck_orders(p):
 
 
 def play(p, orders, duration, remaining=None, expected=None):
+    # Read the rendered footer and check the two clear tile rows below it.
+    dishes = p.text("stats.dishes", n=len(orders))
+    left = (20 - len(dishes) - 6) // 2 * 8
+    clock = left + (len(dishes) + 2)*8
+    assert p.number(left,121) == len(orders)
+    assert (p.number(clock,121), p.number(clock+16,121), p.number(clock+24,121)) == (
+        duration // 60, duration % 60 // 10, duration % 10)
+    assert p.gb.screen.image.crop((0,128,160,144)).getcolors(1)
     preview_recipes(p, orders)
     p.tap("a")
-    p.frames(30)
+    # Custom kitchens upload their joined countertop tiles before the HUD.
+    p.frames(55)
     kitchen(p, orders)
-    assert p.clock() == duration and p.number(80,136) == len(orders)
+    assert p.clock() == duration and p.number(80,HUD_TEXT_Y) == len(orders)
     for i, order in enumerate(orders):
         if orders.startswith("PW") and i < 2:
             if i == 0: parallel_truck_orders(p)
@@ -136,7 +215,7 @@ def play(p, orders, duration, remaining=None, expected=None):
         p.tap("a")
         p.frames(32)
         if i+1 < len(orders):
-            assert p.number(64,136) == i+1
+            assert p.number(64,HUD_TEXT_Y) == i+1
     assert p.number(112,RESULT_PLATES_Y) == len(orders)
     assert p.number(128,RESULT_PLATES_Y) == len(orders)
     if expected is not None:
@@ -147,15 +226,17 @@ def play(p, orders, duration, remaining=None, expected=None):
 
 def preview_recipes(p, orders):
     level = p.gb.screen.image.tobytes()
-    names = {"S":"Soupe de tomate", "L":"Salade du jardin", "B":"Burger", "V":"Salade de laitue",
-             "P":"Panini chaud", "W":"Gaufre"}
+    names = {"S":"soup", "L":"garden", "B":"burger", "V":"side", "P":"panini", "W":"waffle"}
     dishes = list(dict.fromkeys(orders))
     font = Image.open(ROOT / "assets/fonts/gbs-var.png").convert("RGB")
     p.book_key("select")
     for i, dish in enumerate(dishes):
         if i:
             p.book_key("right")
-        for x, y, string in [(1, 1, names[dish]), (8, 16, f"{i+1}/{len(dishes)}")]:
+        key = "recipe." + names[dish]
+        lines = [(1, 0, p.text(key+".name")), (8, 16, f"{i+1}/{len(dishes)}")]
+        lines.extend((1, y, line) for y, line in enumerate(p.text(key+".steps").splitlines(), 5))
+        for x, y, string in lines:
             screen = p.gb.screen.image
             paper = screen.getpixel((150, 120))
             for col, ch in enumerate(string):
@@ -181,6 +262,11 @@ def preview_recipes(p, orders):
 
 def reset_dialog(p):
     p.tap("right")
+    arrows(p,True,True)  # Multi
+    p.tap("right")
+    arrows(p,True,True)  # Editeur
+    p.tap("right")
+    arrows(p,True,False)  # Parametres
     p.tap("a")
     arrows(p,False,False)
     p.tap("a")
@@ -197,7 +283,7 @@ def cold_boot(p, rom):
 
 
 def check_saved_levels(p, expected):
-    p.tap("a")  # Campaign
+    p.tap("a")  # Histoire
     for restaurant, levels in enumerate(expected):
         if restaurant: p.tap("right")
         arrows(p, restaurant > 0, restaurant < 3)
@@ -205,7 +291,7 @@ def check_saved_levels(p, expected):
         for i, stars in enumerate(levels):
             if i: p.tap("right")
             arrows(p, i > 0, i < 2)
-            medals(p,104,stars)
+            medals(p,CARD_STARS_Y,stars)
         p.tap("b")
     p.tap("b")
 
@@ -213,30 +299,33 @@ def check_saved_levels(p, expected):
 def campaign(rom):
     p = Pad(rom)
     main_menu(p)
+    check_menu_transitions(p)
     p.tap("a")
     check_locked_restaurants(p)
     p.tap("a")
     arrows(p,False,True)
-    medals(p,104,0)
+    medals(p,CARD_STARS_Y,0)
     play(p,"BVBVB",110,remaining=20,expected=2)
-    medals(p,104,2)
+    medals(p,CARD_STARS_Y,2)
     play(p,"BVBVB",110,remaining=10,expected=1)
-    medals(p,104,2)
+    medals(p,CARD_STARS_Y,2)
     p = cold_boot(p,rom)
     reset_dialog(p)
     p.tap("a")
     p.tap("b")
     p.tap("left")
+    p.tap("left")
+    p.tap("left")
     p.tap("a")
     check_locked_restaurants(p)
     p.tap("a")
-    medals(p,104,2)
+    medals(p,CARD_STARS_Y,2)
     play(p,"BVBVB",110,expected=3)
-    medals(p,104,3)
+    medals(p,CARD_STARS_Y,3)
     p.tap("right")
     arrows(p,True,True)
     play(p,"VBBVVB",125,remaining=10,expected=1)
-    medals(p,104,1)
+    medals(p,CARD_STARS_Y,1)
     p.tap("b")
     check_locked_restaurants(p)
     p.tap("a")
@@ -253,9 +342,9 @@ def campaign(rom):
         p.tap("a")
         for i,(orders,duration) in enumerate(service):
             if i: p.tap("right")
-            medals(p,104,0)
+            medals(p,CARD_STARS_Y,0)
             play(p,orders,duration,remaining=remaining,expected=stars)
-            medals(p,104,stars)
+            medals(p,CARD_STARS_Y,stars)
     p = cold_boot(p,rom)
     check_saved_levels(p, [(3,1,1),(3,3,3),(1,1,1),(1,1,1)])
     reset_dialog(p)
@@ -269,7 +358,7 @@ def campaign(rom):
     for i in range(3):
         if i:
             p.tap("right")
-        medals(p,104,0)
+        medals(p,CARD_STARS_Y,0)
     p.gb.stop(False)
     p = Pad(rom,save=BytesIO(COMPLETE_SAVE.read_bytes()))
     main_menu(p)

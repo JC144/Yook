@@ -1,4 +1,5 @@
 #pragma bank 255
+#include "ui_text.h"
 
 #include <stddef.h>
 #include "campaign.h"
@@ -6,6 +7,7 @@
 #include "kitchen_menu.h"
 #include "ui.h"
 #include "vm_ui.h"
+#include "worktop.h"
 
 typedef struct {
     UBYTE dish;
@@ -19,29 +21,15 @@ typedef struct {
 
 // Each line fits the 18 tiles inside the frame. The font uses single-byte accents.
 static const recipe_t recipes[] = {
-    { SOUP, "Soupe de tomate",
-      "D\351couper (Tenir B)\n1 tomate sur la\nplanche.\n\n"
-      "Cuire dans la\nmarmite.\n\n"
-      "Remplir un bol.", {PIC(16,22), PIC(10,24), PIC(12,24), PIC(16,24)}, '>', '+' },
-    { SALAD, "Salade du jardin",
-      "Pr\351parer une\nassiette sur le\nplan de travail.\n\n"
-      "D\351couper (Tenir B)\n1 tomate puis\n1 concombre sur la\nplanche.\n\n"
-      "Mettre dans\nl'assiette.", {PIC(16,22), PIC(18,22), PIC(14,24), PIC(18,24)}, '+', '+' },
-    { BURGER, "Burger",
-      "Cuire le steak 6 s\nsur le gril.\n\nCouper une tomate\n(planche, tenir B)"
-      "\n\nPoser le pain au\nposte burger.\nAjouter tomate et\nsteak. Prendre (A)",
+    { SOUP, TXT_RECIPE_SOUP_NAME, TXT_RECIPE_SOUP_STEPS, {PIC(16,22), PIC(10,24), PIC(12,24), PIC(16,24)}, '>', '+' },
+    { SALAD, TXT_RECIPE_GARDEN_NAME, TXT_RECIPE_GARDEN_STEPS, {PIC(16,22), PIC(18,22), PIC(14,24), PIC(18,24)}, '+', '+' },
+    { BURGER, TXT_RECIPE_BURGER_NAME, TXT_RECIPE_BURGER_STEPS,
       {EXTRA(0), EXTRA(2), PIC(16,22), EXTRA(4)}, '+', '+' },
-    { SIDE_SALAD, "Salade de laitue",
-      "Poser une assiette\nau poste salade.\n\nCouper une tomate\n(planche, tenir B)"
-      "\n\nAjouter la tomate\net la laitue crue.\nPrendre avec A.",
+    { SIDE_SALAD, TXT_RECIPE_SIDE_NAME, TXT_RECIPE_SIDE_STEPS,
       {PIC(16,22), EXTRA(3), PIC(14,24), EXTRA(5)}, '+', '+' },
-    { HOT_PANINI, "Panini chaud",
-      "Prendre un panini\nau bac.\n\nLe poser dans la\npresse du camion."
-      "\n\nApr\350s 4 secondes,\nle retirer avec A\net servir.",
+    { HOT_PANINI, TXT_RECIPE_PANINI_NAME, TXT_RECIPE_PANINI_STEPS,
       {EXTRA(6), EXTRA(11), EXTRA(13), EXTRA(7)}, '>', '>' },
-    { WAFFLE, "Gaufre",
-      "Verser le sachet\ndans le bol (A).\n\nM\351langer (tenir B)\npuis prendre la\np\342te avec A."
-      "\n\nCuire au gaufrier\n6 s. Retirer (A).",
+    { WAFFLE, TXT_RECIPE_WAFFLE_NAME, TXT_RECIPE_WAFFLE_STEPS,
       {EXTRA(8), EXTRA(9), EXTRA(12), EXTRA(10)}, '>', '>' }
 };
 
@@ -50,6 +38,7 @@ static UBYTE pages[RECIPE_COUNT], page, page_count;
 static UBYTE letters[TEXT_BUFFER_LEN], letter_count;
 enum pause_item { PLAYING, RESUME, RECIPES, QUIT };
 static UBYTE pause_item;
+static UBYTE service_book;
 
 // A window tile per distinct letter lets the entire card reuse the UI font
 // without wrapping its tile buffer or touching the kitchen background.
@@ -87,11 +76,13 @@ static void draw_page(void) {
     char number[] = "1/1";
     number[0] += page;
     number[2] += page_count - 1;
-    vm_overlay_clear(NULL, 0, 0, 20, 18, 1, UI_DRAW_FRAME);
-    write_lines(1, 1, recipe->name);
+    vm_overlay_clear(NULL, 0, 0, 20, 1, 1, 0);
+    vm_overlay_clear(NULL, 0, 1, 20, 17, 1, UI_DRAW_FRAME);
+    write_lines(1, 0, recipe->name);
     for (UBYTE i=0; i<4; i++) {
         UBYTE pic = recipe->pictures[i];
-        vm_overlay_set_submap(NULL, 1+i*5, 2, 2, 2, (pic%10)*2, (pic/10)*2);
+        if (service_book) kitchen_recipe_icon((pic%10)*2, (pic/10)*2, i);
+        else vm_overlay_set_submap(NULL, 1+i*5, 2, 2, 2, (pic%10)*2, (pic/10)*2);
     }
     write_lines(4, 3, recipe->first_sign == '+' ? "+" : ">");
     write_lines(9, 3, recipe->second_sign == '+' ? "+" : ">");
@@ -136,9 +127,9 @@ static void draw_pause_cursor(void) {
 static void draw_pause_menu(void) {
     letter_count = 0;
     vm_overlay_clear(NULL, 0, 0, 20, 7, 1, UI_DRAW_FRAME);
-    write_lines(6, 1, "REPRENDRE");
-    write_lines(6, 3, "RECETTES");
-    write_lines(6, 5, "QUITTER");
+    write_lines(6, 1, TXT_ACTION_RESUME);
+    write_lines(6, 3, TXT_MENU_RECIPES);
+    write_lines(6, 5, TXT_ACTION_QUIT);
     set_bkg_data(spatula_tiles[0], 2, spatula_pixels);
     draw_pause_cursor();
     ui_set_pos(0, 11 * 8);
@@ -150,26 +141,44 @@ void kitchen_menu_close(void) BANKED {
     ui_set_pos(0, MENU_CLOSED_Y);
 }
 
-UBYTE recipe_book_input(void) BANKED {
+static UBYTE recipe_keys(UBYTE pressed) {
     if (!page_count) {
-        if (!INPUT_SELECT_PRESSED) return FALSE;
+        if (!(pressed & J_SELECT)) return FALSE;
         open_book();
-    } else if (INPUT_B_PRESSED || INPUT_SELECT_PRESSED) {
+    } else if (pressed & (J_B | J_SELECT)) {
         page_count = 0;
         if (pause_item != PLAYING) draw_pause_menu();
         else ui_set_pos(0, MENU_CLOSED_Y);
-    } else if (INPUT_RIGHT_PRESSED && page + 1 < page_count) {
+    } else if ((pressed & J_RIGHT) && page + 1 < page_count) {
         page++;
         draw_page();
-    } else if (INPUT_LEFT_PRESSED && page) {
+    } else if ((pressed & J_LEFT) && page) {
         page--;
         draw_page();
     }
     return TRUE;
 }
 
-UBYTE kitchen_menu_input(void) BANKED {
-    if (INPUT_START_PRESSED) {
+UBYTE recipe_book_input(void) BANKED {
+    service_book = FALSE;
+    return recipe_keys(joy_pressed);
+}
+
+void kitchen_link_wait(UBYTE visible) BANKED {
+    letter_count = 0;
+    if (visible) {
+        vm_overlay_clear(NULL, 0, 0, 20, 5, 1, UI_DRAW_FRAME);
+        write_lines(2, 1, TXT_LINK_INTERRUPTED);
+        write_lines(2, 3, TXT_HINT_QUIT);
+        ui_set_pos(0, 13 * 8);
+    } else if (page_count) draw_page();
+    else if (pause_item != PLAYING) draw_pause_menu();
+    else kitchen_menu_close();
+}
+
+UBYTE kitchen_menu_input(UBYTE pressed) BANKED {
+    service_book = TRUE;
+    if (pressed & J_START) {
         if (pause_item != PLAYING || page_count) kitchen_menu_close();
         else {
             pause_item = RESUME;
@@ -177,19 +186,19 @@ UBYTE kitchen_menu_input(void) BANKED {
         }
         return PAUSE_SERVICE;
     }
-    if (recipe_book_input()) return PAUSE_SERVICE;
+    if (recipe_keys(pressed)) return PAUSE_SERVICE;
     if (pause_item == PLAYING) return CONTINUE_SERVICE;
-    if (INPUT_A_PRESSED) {
+    if (pressed & J_A) {
         if (pause_item == QUIT) {
             kitchen_menu_close();
             return LEAVE_SERVICE;
         }
         if (pause_item == RECIPES) open_book();
         else kitchen_menu_close();
-    } else if (INPUT_UP_PRESSED && pause_item > RESUME) {
+    } else if ((pressed & J_UP) && pause_item > RESUME) {
         pause_item--;
         draw_pause_cursor();
-    } else if (INPUT_DOWN_PRESSED && pause_item < QUIT) {
+    } else if ((pressed & J_DOWN) && pause_item < QUIT) {
         pause_item++;
         draw_pause_cursor();
     }

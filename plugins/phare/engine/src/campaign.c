@@ -1,53 +1,60 @@
 #pragma bank 255
+#include "ui_text.h"
 
 #include <gb/cgb.h>
 #include "campaign.h"
+#include "coop.h"
 #include "kitchen_menu.h"
-#include "screen_tiles.h"
+#include "menu_card.h"
 #include "input.h"
+#include "palette.h"
+#include "workshop.h"
+#include "ui.h"
+#include "menu_lettering.h"
+#include <string.h>
 
-#define LEVELS 3
+#define STORY_TABLES
+#include "story_data.h"
 
-// The menu follows this order. Restaurant IDs remain the keys for scenes and saved medals.
-static const UBYTE campaign_order[RESTAURANTS] = {FAST_FOOD, FOOD_TRUCK, PHARE, HALLES};
-
-// Service length, inclusive elapsed-time medals, and the kitchen's actual order queue.
-static const service_level_t levels[RESTAURANTS][LEVELS] = {
-    {{120, 80, 100, 6, {SOUP,SALAD,SOUP,SALAD,SALAD,SOUP}},
-     {95, 55, 75, 5, {SALAD,SALAD,SOUP,SALAD,SOUP}},
-     {125, 85, 105, 7, {SOUP,SOUP,SALAD,SOUP,SALAD,SALAD,SOUP}}},
-    {{100, 60, 80, 6, {SALAD,SALAD,SOUP,SALAD,SOUP,SALAD}},
-     {110, 75, 95, 7, {SOUP,SALAD,SALAD,SALAD,SOUP,SALAD,SOUP}},
-     {135, 95, 115, 8, {SOUP,SOUP,SALAD,SALAD,SOUP,SALAD,SOUP,SALAD}}},
-    {{110, 75, 95, 5, {BURGER,SIDE_SALAD,BURGER,SIDE_SALAD,BURGER}},
-     {125, 85, 105, 6, {SIDE_SALAD,BURGER,BURGER,SIDE_SALAD,SIDE_SALAD,BURGER}},
-     {145, 105, 125, 8, {BURGER,BURGER,SIDE_SALAD,BURGER,SIDE_SALAD,SIDE_SALAD,BURGER,BURGER}}},
-    {{75, 44, 60, 5, {HOT_PANINI,WAFFLE,HOT_PANINI,WAFFLE,HOT_PANINI}},
-     {85, 55, 70, 6, {WAFFLE,HOT_PANINI,WAFFLE,WAFFLE,HOT_PANINI,WAFFLE}},
-     {100, 68, 84, 8, {HOT_PANINI,WAFFLE,WAFFLE,HOT_PANINI,HOT_PANINI,WAFFLE,HOT_PANINI,WAFFLE}}}
-};
-
-enum page { MAIN_MENU, RESTAURANT, LEVEL, SETTINGS, ERASE_CONFIRM };
-enum icon { BOOK, GEAR, LIGHTHOUSE, MARKET, CLOCHE, TRASH };
-enum heading { CAMPAIGN, OPTIONS, LE_PHARE, LES_HALLES, FIRST_LEVEL, ERASE = FIRST_LEVEL+LEVELS, CANCEL };
+enum page { MAIN_MENU, RESTAURANT, LEVEL, SETTINGS, ERASE_CONFIRM, WORKSHOP, LINK_ROLE, LINK_WAIT };
 enum destination { STAY, ACCEPT, BACK };
 
+static const struct { UBYTE page, icon; const char *title; } main_choices[] = {
+    { RESTAURANT, BOOK, TXT_MENU_STORY },
+    { LINK_ROLE, LINK_CABLE, TXT_MENU_MULTI },
+    { WORKSHOP, KITCHEN_PLAN, TXT_MENU_EDITOR },
+    { SETTINGS, GEAR, TXT_MENU_SETTINGS }
+};
+#define MAIN_COUNT (sizeof(main_choices) / sizeof(main_choices[0]))
+
 UBYTE menu_destination, restaurant, earned_stars;
+UBYTE menu_glyphs[20*MENU_FONT_ROWS], menu_glyph_attrs[20*MENU_FONT_ROWS];
 service_level_t active_level;
 static UBYTE page, main_item, restaurant_index, level, confirm_erase, just_erased;
 static UBYTE reveal_time, pulse_time;
+static UBYTE join_game;
+
+static UBYTE multi_menu(void) { return main_choices[main_item].page == LINK_ROLE; }
+
+static UBYTE restaurant_count(void) {
+    return STORY_RESTAURANTS + (!multi_menu() && library_count(TRUE) != 0);
+}
 
 // Slot zero starts at A000. Keep campaign medals independent of GB Studio's
 // per-build signature, which changes when scenes or scripts are edited.
-typedef struct { UINT32 signature; UBYTE stars[RESTAURANTS]; } campaign_save_t;
+typedef struct { UINT32 signature; UBYTE stars[STORY_SAVE_BYTES]; } campaign_save_t;
 #define CAMPAIGN_SAVE ((volatile campaign_save_t *)0xA000u)
-#define MEDAL_SIGNATURE 0x314B4F59UL
-static UBYTE best[RESTAURANTS]; // Three 2-bit scores per restaurant.
+#define MEDAL_SIGNATURE 0x324B4F59UL
+static UBYTE best[STORY_SAVE_BYTES];
 
 static void load_medals(void) {
     SWITCH_RAM(0);
-    for (UBYTE i = 0; i < RESTAURANTS; i++)
-        best[i] = CAMPAIGN_SAVE->signature == MEDAL_SIGNATURE ? CAMPAIGN_SAVE->stars[i] : 0;
+    memset(best, 0, sizeof(best));
+    if (CAMPAIGN_SAVE->signature == MEDAL_SIGNATURE)
+        memcpy(best, (const void *)CAMPAIGN_SAVE->stars, sizeof(best));
+    // Original twelve stages used the first three slots of each four-slot group.
+    if (CAMPAIGN_SAVE->signature == 0x314B4F59UL)
+        for (UBYTE i = 0; i < 4; i++) best[i] = CAMPAIGN_SAVE->stars[i] & 63;
     // Released six-level ROM: GB Studio slot header (9 bytes), then globals.
     if (CAMPAIGN_SAVE->signature == 0x85F1669DUL) {
         UWORD previous = *(volatile UWORD *)0xA00Bu;
@@ -58,36 +65,56 @@ static void load_medals(void) {
 
 static void save_medals(void) {
     SWITCH_RAM(0);
-    for (UBYTE i = 0; i < RESTAURANTS; i++) CAMPAIGN_SAVE->stars[i] = best[i];
+    memcpy((void *)CAMPAIGN_SAVE->stars, best, sizeof(best));
     CAMPAIGN_SAVE->signature = MEDAL_SIGNATURE;
 }
 
-static UBYTE stars_at(UBYTE place, UBYTE stage) {
-    return (best[place] >> (2 * stage)) & 3;
+static UBYTE stars_at(UBYTE slot) {
+    return (best[slot >> 2] >> (2 * (slot & 3))) & 3;
+}
+
+static UBYTE selected_stage(void) {
+    return story_places[restaurant_index].first + level;
+}
+
+static void select_level(void) {
+    UBYTE stage = selected_stage();
+    active_level = story_levels[stage].service;
+    restaurant = story_levels[stage].scene;
+    memcpy(design.cells, story_levels[stage].layout, CELL_COUNT);
 }
 
 static UBYTE missing_prerequisite(void) {
     for (UBYTE i = restaurant_index; i > 0; i--) {
-        UBYTE place = campaign_order[i-1];
-        for (UBYTE stage = 0; stage < LEVELS; stage++)
-            if (!stars_at(place, stage)) return place;
+        UBYTE place = i-1;
+        for (UBYTE j = 0; j < story_places[place].count; j++)
+            if (!stars_at(story_levels[story_places[place].first + j].slot)) return place;
     }
-    return RESTAURANTS;
+    return STORY_RESTAURANTS;
 }
 
 void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED {
     UBYTE elapsed = active_level.seconds - seconds_left + (fraction != 0);
     earned_stars = elapsed <= active_level.three_stars ? 3 : elapsed <= active_level.two_stars ? 2 : 1;
-    if (earned_stars > stars_at(restaurant, level)) {
-        UBYTE shift = 2 * level;
-        best[restaurant] = (best[restaurant] & ~(3u << shift)) | (earned_stars << shift);
+    if (coop_role) return;
+    if (workshop_play) {
+        workshop_elapsed = elapsed;
+        workshop_medal(earned_stars);
+        return;
+    }
+    UBYTE slot = story_levels[selected_stage()].slot;
+    if (earned_stars > stars_at(slot)) {
+        UBYTE shift = 2 * (slot & 3);
+        best[slot >> 2] = (best[slot >> 2] & ~(3u << shift)) | (earned_stars << shift);
         save_medals();
     }
 }
 
 void title_init(void) BANKED {
+    coop_stop();
     fixed_camera();
     load_medals();
+    library_load();
     main_item = restaurant_index = level = reveal_time = pulse_time = 0;
     page = MAIN_MENU;
     menu_destination = STAY;
@@ -95,7 +122,7 @@ void title_init(void) BANKED {
 
 static void reveal_cook(UBYTE x, UBYTE height) {
     UBYTE rows = (height+7u)/8u;
-    stamp(x, (height & 4) ? 23 : 18, x, 8-rows, 6, rows);
+    stamp(x, (height & 4) ? 23 : 18, x, 7-rows, 6, rows);
 }
 
 void title_tick(void) BANKED {
@@ -121,20 +148,18 @@ void title_tick(void) BANKED {
     if (INPUT_START_PRESSED) menu_destination = ACCEPT;
 }
 
-static UBYTE glyph(char c) {
-    if (c >= 'A' && c <= 'Z') return c-'A';
-    if (c >= '0' && c <= '9') return 26+c-'0';
-    if (c == '/') return 37;
-    if (c == ':') return 38;
-    if (c == '~') return 39;  // É
-    return 36;
-}
-
 static void text_at(UBYTE x, UBYTE y, const char *s) {
-    while (*s) {
-        UBYTE tile = glyph(*s++);
-        stamp(tile%20,26+tile/20,x++,y,1,1);
+    UBYTE tiles[20], attrs[20], n = 0;
+    while (*s && x+n < 20) {
+        UBYTE tile = menu_glyph(*s++);
+        tiles[n] = menu_glyphs[tile];
+        attrs[n++] = menu_glyph_attrs[tile];
     }
+    if (!n) return;
+    set_bkg_tiles(x,y,n,1,tiles);
+    VBK_REG = 1;
+    set_bkg_tiles(x,y,n,1,attrs);
+    VBK_REG = 0;
 }
 
 static void center(UBYTE row, const char *s) {
@@ -143,113 +168,276 @@ static void center(UBYTE row, const char *s) {
     text_at((20-n)/2,row,s);
 }
 
-static void level_details(void) {
-    char details[] = "0 PLATS  0:00";
-    UBYTE medals = stars_at(restaurant,level);
+// Keep a two-tile margin even for 12-letter names.
+static void large_title(const char *title) {
+    static UBYTE ink[20*8]; // Eight bytes per tile column, seven rows of letter shapes.
+    UBYTE len = strlen(title), width = 0, gap = 2;
+    for (UBYTE i=0; i<len; i++) width += title[i]==' ' ? 6 : 10;
+    if (len) {
+        while (gap && width + (len-1)*gap > 128) gap--;
+        width += (len-1)*gap;
+    }
+    UBYTE x = (160-width)/2;
+    UBYTE first = x>>3, end = (x+width+7)>>3;
+    memset(ink,0,sizeof(ink));
+    for (; *title; title++) {
+        if (*title==' ') { x += 6+gap; continue; }
+        const UWORD *shape = title_letters[menu_glyph(*title)];
+        UBYTE *column = &ink[x & 0xf8];
+        UBYTE offset = x & 7;
+        // A 10-pixel glyph straddles three tiles only when it starts at bit 7.
+        if (offset == 7) {
+            for (UBYTE y=0; y<7; y++,column++) {
+                UWORD row = *shape++;
+                column[0] |= row >> 9;
+                column[8] |= row >> 1;
+                column[16] |= row << 7;
+            }
+        } else {
+            for (UBYTE y=0; y<7; y++,column++) {
+                UWORD row = *shape++ << (6-offset);
+                column[0] |= row >> 8;
+                column[8] |= row;
+            }
+        }
+        x += 10+gap;
+    }
+    // Bank 1's text buffer is separate from the bank 0 recipe-book overlay.
+    UBYTE map[40], pixels[32] = {0};
+    const UBYTE blank_tile = TEXT_BUFFER_START_BANK1+40u;
+    for (UBYTE i=0; i<sizeof(map); i++) map[i]=blank_tile;
+    VBK_REG = 1;
+    set_bkg_data(blank_tile,1,pixels);
+    for (UBYTE col=first; col<end; col++) {
+        UBYTE *p = pixels+2;
+        for (UBYTE y=0; y<7; y++) {
+            UBYTE bits = ink[col*8+y];
+            *p++=bits; *p++=bits; *p++=bits; *p++=bits;
+        }
+        UBYTE tile = TEXT_BUFFER_START_BANK1+2*col;
+        set_bkg_data(tile,2,pixels);
+        map[col]=tile;
+        map[20+col]=tile+1;
+    }
+    fill_bkg_rect(0,CARD_LABEL,20,2,8);
+    VBK_REG = 0;
+    set_bkg_tiles(0,CARD_LABEL,20,2,map);
+}
+
+static void level_details(UBYTE medals) {
+    char details[21];
+    menu_format(details, active_level.count == 1 ? TXT_STATS_DISH : TXT_STATS_DISHES, active_level.count, 0);
+    char *clock = details + strlen(details);
+    strcpy(clock, "  0:00");
     for (UBYTE i=0; i<3; i++)
-        stamp(i < medals ? 6 : 4,22,6+i*3,13,2,2);
-    details[0] += active_level.count;
-    details[9] += active_level.seconds / 60;
+        stamp(i < medals ? 6 : 4,22,6+i*3,CARD_STARS,2,2);
+    clock[2] += active_level.seconds / 60;
     UBYTE sec = active_level.seconds % 60;
-    details[11] += sec / 10;
-    details[12] += sec % 10;
-    center(16,details);
+    clock[4] += sec / 10;
+    clock[5] += sec % 10;
+    center(CARD_FOOTER,details);
+}
+
+static void card_face(UBYTE icon, const char *title, UBYTE index, UBYTE count) {
+    large_title(title);
+    // The full-width title strip also writes the side margins under the arrows.
+    card_vignette(icon,index,count);
+}
+
+void campaign_design_card(UBYTE index, UBYTE count) BANKED {
+    center(CARD_HEADER,TXT_RESTAURANT_MINE);
+    card_face(CLOCHE,design.name,index,count);
+    level_details(design.stars);
 }
 
 static void draw_menu(void) {
-    static const char * const names[] = {"LE PHARE", "LES HALLES", "FAST FOOD", "FOOD TRUCK"};
-    static const char * const finish[] = {"TERMINER LE PHARE", "TERMINER LES HALLES", "TERMINER FAST FOOD", "TERMINER FOOD TRUCK"};
-    UBYTE icon = BOOK, heading = CAMPAIGN, index = 0, count = 1;
+    UBYTE icon = BOOK, index = 0, count = 1;
     const char *caption = "";
-    const char *header = "MENU";
+    const char *header = TXT_MENU_ROOT;
+    const char *title = TXT_MENU_STORY;
     // Restore only the bands containing variable content from the blank paper.
-    stamp(0,2,0,2,20,1);
-    stamp(0,4,0,4,20,1);
-    stamp(0,13,0,13,20,2);
-    stamp(0,16,0,16,20,1);
+    stamp(0,0,0,CARD_HEADER,20,1);
+    stamp(0,0,0,CARD_STARS,20,2);
+    stamp(0,0,0,CARD_FOOTER,20,1);
     switch (page) {
         case MAIN_MENU:
             index = main_item;
+            count = MAIN_COUNT;
+            title = main_choices[index].title;
+            icon = main_choices[index].icon;
+            break;
+        case LINK_ROLE:
+            header = TXT_MENU_MULTI;
+            icon = LINK_CABLE;
+            title = join_game ? TXT_LINK_JOIN : TXT_LINK_HOST;
+            caption = join_game ? TXT_LINK_BLUE : TXT_LINK_RED;
+            index = join_game;
             count = 2;
-            heading = main_item ? OPTIONS : CAMPAIGN;
-            icon = main_item ? GEAR : BOOK;
+            break;
+        case LINK_WAIT:
+            header = TXT_LINK_CABLE;
+            icon = LINK_CABLE;
+            title = TXT_LINK_CONNECT;
+            caption = join_game ? TXT_LINK_WAIT_HOST : TXT_LINK_WAIT_GUEST;
             break;
         case RESTAURANT: {
             index = restaurant_index;
-            restaurant = campaign_order[index];
-            count = RESTAURANTS;
-            header = "RESTAURANT";
-            heading = LE_PHARE+restaurant;
-            icon = LIGHTHOUSE+restaurant;
-            UBYTE missing = missing_prerequisite();
-            if (missing != RESTAURANTS) caption = finish[missing];
+            count = restaurant_count();
+            header = multi_menu() ? TXT_LINK_RESTAURANT : TXT_RESTAURANT_TITLE;
+            if (index == STORY_RESTAURANTS) {
+                title = TXT_RESTAURANT_MINE;
+                icon = STOVE;
+                break;
+            }
+            title = story_places[index].name;
+            icon = story_places[index].icon;
+            UBYTE missing = multi_menu() ? STORY_RESTAURANTS : missing_prerequisite();
+            if (missing != STORY_RESTAURANTS) caption = story_places[missing].finish;
             break;
         }
         case LEVEL:
             index = level;
-            count = LEVELS;
-            header = names[restaurant];
-            heading = FIRST_LEVEL+level;
+            count = story_places[restaurant_index].count;
+            header = story_places[restaurant_index].name;
+            title = story_levels[selected_stage()].name;
             icon = CLOCHE;
-            active_level = levels[restaurant][level];
-            level_details();
+            select_level();
+            level_details(multi_menu() ? 0 : stars_at(story_levels[selected_stage()].slot));
             break;
         case SETTINGS:
-            header = "SETTINGS";
+            header = TXT_MENU_SETTINGS;
             icon = TRASH;
-            heading = ERASE;
-            caption = just_erased ? "DONN~ES EFFAC~ES" : "LES DONN~ES";
+            title = TXT_ACTION_ERASE;
+            caption = just_erased ? TXT_SETTINGS_CLEARED : TXT_SETTINGS_ALL_DATA;
             break;
         case ERASE_CONFIRM:
-            header = "EFFACER LES DONN~ES";
+            header = TXT_SETTINGS_ERASE_STARS;
             icon = TRASH;
-            heading = confirm_erase ? ERASE : CANCEL;
+            title = confirm_erase ? TXT_ACTION_ERASE : TXT_ACTION_CANCEL;
             index = confirm_erase;
             count = 2;
             break;
     }
-    center(2,header);
-    if (page == RESTAURANT && restaurant >= FAST_FOOD) {
-        UBYTE index = restaurant - FAST_FOOD;
-        stamp(index*4,50,8,5,4,4);
-        stamp(0,54+index*2,0,10,20,2);
-    } else {
-        stamp((icon%5)*4,18+(icon/5)*4,8,5,4,4);
-        stamp(0,28+heading*2,0,10,20,2);
-    }
-    if (index) stamp(8,22,1,11,1,1);
-    if (index+1<count) stamp(9,22,18,11,1,1);
-    if (*caption) center(13,caption);
+    center(CARD_HEADER,header);
+    card_face(icon,title,index,count);
+    if (*caption) center(CARD_CAPTION,caption);
+    if (page == LINK_WAIT) center(CARD_FOOTER,TXT_HINT_BACK);
 }
 
 void menu_init(void) BANKED {
     fixed_camera();
+    for (UBYTE row = 0; row < MENU_FONT_ROWS; row++) {
+        UWORD offset = (UWORD)(26 + row) * image_tile_width;
+        MemcpyBanked(menu_glyphs + row*20, image_ptr + offset, 20, image_bank);
+        MemcpyBanked(menu_glyph_attrs + row*20, image_attr_ptr + offset, 20, image_attr_bank);
+    }
     menu_destination = STAY;
-    draw_menu();
+    if (page == WORKSHOP) {
+        workshop_return();
+        workshop_draw();
+    } else draw_menu();
+}
+
+static void palette_vblank(void) {
+    // A menu tick can already be in VBlank. Leave time to upload all eight palettes.
+    UBYTE line = LY_REG;
+    if (line < 144 || line > 146) wait_vbl_done();
+}
+
+// Keep the paper visible until the card's tiles and attributes are both ready.
+static void redraw_card(UBYTE previous_page) {
+    palette_color_t paper[4];
+    for (UBYTE i = 0; i < 4; i++) paper[i] = BkgPalette[0].c0;
+    palette_vblank();
+    for (UBYTE i = 0; i < 8; i++) set_bkg_palette(i, 1, paper);
+
+    if (page == WORKSHOP) workshop_draw();
+    else {
+        if (previous_page == WORKSHOP) stamp(0,0,0,0,20,18);
+        draw_menu();
+    }
+
+    palette_vblank();
+    set_bkg_palette(0, 8, &BkgPalette[0].c0);
 }
 
 void menu_tick(void) BANKED {
-    UBYTE *index = &main_item, count = 2;
+    UBYTE *index = &main_item, count = MAIN_COUNT;
+    UBYTE previous_page = page;
+    if (page == LINK_WAIT) {
+        UBYTE status = coop_lobby();
+        if (INPUT_B_PRESSED || status == COOP_LEFT) {
+            if (coop_role) coop_leave();
+            page = join_game ? LINK_ROLE : LEVEL;
+            redraw_card(previous_page);
+        } else if (status == COOP_STEP) {
+            restaurant_index = 0;
+            while (restaurant_index+1 < STORY_RESTAURANTS && story_places[restaurant_index+1].first <= coop_stage)
+                restaurant_index++;
+            level = coop_stage - story_places[restaurant_index].first;
+            select_level();
+            page = LINK_ROLE;
+            menu_destination = ACCEPT;
+        }
+        return;
+    }
+    if (page == WORKSHOP) {
+        UBYTE action = workshop_tick();
+        if (action == LAUNCH_DESIGN) menu_destination = ACCEPT;
+        if (action == CLOSE_WORKSHOP) {
+            page = main_choices[main_item].page == WORKSHOP ? MAIN_MENU : RESTAURANT;
+            redraw_card(previous_page);
+        }
+        return;
+    }
     if (page == LEVEL && recipe_book_input()) return;
     if (INPUT_B_PRESSED) {
         switch (page) {
             case MAIN_MENU: menu_destination = BACK; return;
-            case RESTAURANT: case SETTINGS: page = MAIN_MENU; break;
+            case RESTAURANT: page = multi_menu() ? LINK_ROLE : MAIN_MENU; break;
+            case LINK_ROLE: case SETTINGS: page = MAIN_MENU; break;
             case LEVEL: page = RESTAURANT; break;
             case ERASE_CONFIRM: page = SETTINGS; break;
         }
     } else if (INPUT_A_PRESSED || INPUT_START_PRESSED) {
         switch (page) {
-            case MAIN_MENU: page = main_item ? SETTINGS : RESTAURANT; just_erased = FALSE; break;
+            case MAIN_MENU:
+                page = main_choices[main_item].page;
+                if (page == LINK_ROLE) join_game = FALSE;
+                if (page == WORKSHOP) {
+                    workshop_open(FALSE);
+                    break;
+                }
+                if (restaurant_index == STORY_RESTAURANTS && (multi_menu() || !library_count(TRUE))) restaurant_index = 0;
+                just_erased = FALSE;
+                break;
+            case LINK_ROLE:
+                if (join_game) {
+                    coop_open(GUEST, 0);
+                    page = LINK_WAIT;
+                } else {
+                    restaurant_index = level = 0;
+                    page = RESTAURANT;
+                }
+                break;
             case RESTAURANT:
-                if (missing_prerequisite() != RESTAURANTS) return;
+                if (restaurant_index == STORY_RESTAURANTS) {
+                    page = WORKSHOP;
+                    workshop_open(TRUE);
+                    break;
+                }
+                if (!multi_menu() && missing_prerequisite() != STORY_RESTAURANTS) return;
                 page = LEVEL;
                 break;
-            case LEVEL: menu_destination = ACCEPT; return;
+            case LEVEL:
+                if (!multi_menu()) { menu_destination = ACCEPT; return; }
+                coop_open(HOST, selected_stage());
+                page = LINK_WAIT;
+                break;
             case SETTINGS: page = ERASE_CONFIRM; confirm_erase = just_erased = FALSE; break;
             case ERASE_CONFIRM:
                 if (confirm_erase) {
-                    for (UBYTE i=0; i<RESTAURANTS; i++) best[i] = 0;
+                    memset(best, 0, sizeof(best));
                     save_medals();
                     restaurant_index = level = 0;
                     just_erased = TRUE;
@@ -259,9 +447,10 @@ void menu_tick(void) BANKED {
         }
     } else {
         switch (page) {
-            case RESTAURANT: index = &restaurant_index; count = RESTAURANTS; break;
-            case LEVEL: index = &level; count = LEVELS; break;
-            case ERASE_CONFIRM: index = &confirm_erase; break;
+            case LINK_ROLE: index = &join_game; count = 2; break;
+            case RESTAURANT: index = &restaurant_index; count = restaurant_count(); break;
+            case LEVEL: index = &level; count = story_places[restaurant_index].count; break;
+            case ERASE_CONFIRM: index = &confirm_erase; count = 2; break;
             case SETTINGS: return;
         }
         if (INPUT_LEFT_PRESSED && *index) (*index)--;
@@ -269,10 +458,24 @@ void menu_tick(void) BANKED {
         else return;
         if (page == RESTAURANT) level = 0;
     }
-    draw_menu();
+    redraw_card(previous_page);
 }
 
 void result_tick(void) BANKED {
-    if (INPUT_B_PRESSED) menu_destination = BACK;
+    if (coop_role) {
+        menu_destination = STAY;
+        UBYTE tick = coop_frame();
+        if (tick == COOP_LEFT) menu_destination = BACK;
+        else if (tick == COOP_STEP) {
+            UBYTE keys = coop_inputs[0].pressed | coop_inputs[1].pressed;
+            if (keys & J_B) { coop_leave(); menu_destination = BACK; }
+            else if (keys & J_A) menu_destination = ACCEPT;
+        }
+        return;
+    }
+    if (workshop_play == DESIGN_TEST && INPUT_A_PRESSED) {
+        workshop_adjust_after_test();
+        menu_destination = BACK;
+    } else if (INPUT_B_PRESSED) menu_destination = BACK;
     else menu_destination = INPUT_A_PRESSED ? ACCEPT : STAY;
 }

@@ -1,8 +1,61 @@
 # Yook
 
-Ouvrez la [ROM Game Boy Color](build/rom/Yook.gbc) dans BGB. Appuyez sur **START**, choisissez **Campaign**, puis un restaurant et un niveau. Utilisez **← / →** pour parcourir les choix, **A** pour valider et **B** pour revenir.
+Ouvrez la ROM Game Boy Color [en français](build/rom/Yook-fr.gbc) ou [en anglais](build/rom/Yook-en.gbc) dans BGB. Appuyez sur **START**, choisissez **HISTOIRE**, puis un restaurant et un niveau. Utilisez **← / →** pour parcourir les choix, **A** pour valider et **B** pour revenir.
 
-La campagne compte **douze niveaux**. Le Fast-food ouvre en premier, suivi du Food Truck, du Phare et des Halles. Terminez les trois services d’un restaurant pour ouvrir le suivant. Chaque service réussi rapporte une à trois étoiles selon le temps de réalisation. Le jeu sauvegarde automatiquement le meilleur résultat de chaque niveau. Pour remettre la campagne à zéro, ouvrez **Settings**, choisissez **Effacer**, puis confirmez avec **→** et **A**.
+La campagne compte **douze niveaux d’origine**. Le Fast-food ouvre en premier, suivi du Food Truck, du Phare et des Halles. Terminez les trois services d’un restaurant pour ouvrir le suivant. Chaque service réussi rapporte une à trois étoiles selon le temps de réalisation. Le jeu sauvegarde automatiquement le meilleur résultat de chaque niveau. Pour remettre la campagne d’origine à zéro, ouvrez **PARAMÈTRES**. Sous **Effacer** apparaît le libellé **TOUTES LES DONNÉES**. Appuyez sur **A**, puis sur **→** et **A** pour confirmer.
+
+## Multijoueur au câble Link
+
+Reliez deux instances de la ROM avec le câble Link de votre émulateur. Les joueurs peuvent utiliser des langues différentes pour une même version du jeu. Dans BGB, choisissez **Link → Listen** sur une instance et **Link → Connect** sur l’autre. Sur chaque console, ouvrez **MULTI**, entre **HISTOIRE** et **ÉDITEUR**.
+
+1. Le joueur au tablier rouge choisit **HÉBERGER**, puis un restaurant et un niveau.
+2. Le joueur au tablier bleu choisit **REJOINDRE**. Le service démarre quand les deux consoles sont prêtes.
+
+Les **douze niveaux d’origine** sont accessibles dès la première partie en duo. Chaque chef porte un objet et voit sa propre main dans le bandeau. Les deux chefs partagent les postes, les tickets et le chrono. L’un peut déposer un panini dans la presse et l’autre le reprendre pour le servir. **START** et **SELECT** ouvrent la pause et les recettes pour les deux. Au bilan, **A** relance le service et **B** quitte la session. Les étoiles du duo sont affichées au bilan et la progression Histoire reste indépendante.
+
+Si le câble s’interrompt, le service attend les commandes manquantes. Rétablissez la liaison entre les mêmes instances pour reprendre, ou appuyez sur **B** lorsque **CÂBLE EN ATTENTE** apparaît pour sortir.
+
+## Éditeur web de la campagne Histoire
+
+Depuis la racine du dépôt, lancez la commande suivante avec Python 3.9 ou plus récent. Elle ouvre l’éditeur dans votre navigateur.
+
+```powershell
+python .tools/story_editor.py
+```
+
+Choisissez un restaurant et un niveau dans **Campaign library**. **New restaurant** crée un restaurant avec son premier niveau. **New level** ajoute un service à partir d’un plan vide, du plan du restaurant ou d’une copie du niveau en cours. Cliquez sur le nom du restaurant au-dessus du titre, ou sur le crayon à côté du niveau, pour le renommer dans les deux langues ou le déplacer dans la campagne.
+
+Dans **Tile palette**, choisissez une case puis peignez le plan de 10 × 7 cases par clic ou glisser. Réglez la durée et les seuils en secondes dans **Service settings**. **Order queue** accepte jusqu’à huit tickets. Le menu **⋯** d’un ticket permet de le déplacer ou de le retirer. L’éditeur conserve le brouillon dans ce navigateur et signale les postes manquants ou inaccessibles avant l’export.
+
+Pour habiller les murs, choisissez **Kitchen → Wall**, puis une texture dans **Wall skin**. Peignez un mur ou cliquez sur **Apply to all walls** pour définir le style du niveau. Vous pouvez mélanger les quatre textures et choisir **Original** pour retrouver le décor initial. Dans le JSON du niveau, `wallSkin` définit le style par défaut et `wallSkins` indique les exceptions par numéro de case, de 0 en haut à gauche à 69 en bas à droite. La ROM utilise les mêmes textures.
+
+Un plan personnalisé hérite de la texture du restaurant quand le fichier ne précise pas de style. Par exemple, les murs du Fast-food gardent leurs rayures après un import. Les murs, les réserves et les postes de travail se raccordent lorsqu’ils partagent un côté. Le gril montre un tiroir si la case du dessous est du sol, le départ du chef ou le bord du plan. Au-dessus d’un mur ou d’un autre poste, sa grille occupe toute la profondeur. Ce dessin suit aussi les étapes de cuisson. Peindre, déplacer ou effacer un élément actualise les cases voisines dans les deux éditeurs.
+
+**Export JSON** télécharge toute la campagne. **Import JSON** rouvre ce fichier pour continuer les modifications. Pour essayer l’export dans les deux langues, passez son chemin au compilateur.
+
+```powershell
+python .tools/build_roms.py --story "chemin/vers/story.json"
+```
+
+Pour en faire la campagne du projet, copiez l’export à la place de [story-editor/story.json](story-editor/story.json). La compilation habituelle l’utilise automatiquement. Pour exporter depuis GB Studio, exécutez d’abord `python .tools/story_campaign.py` pour actualiser les tables françaises. Le format version 1 suit l’ordre des restaurants et des niveaux dans le JSON. Chaque niveau possède un emplacement de médaille stable (`slot`, de 0 à 63), sa durée, ses deux seuils et sa file de plats. Le champ facultatif `layout` contient sept lignes de dix caractères. Le plan du thème s’applique en son absence. Les codes des cases et les recettes figurent dans [kitchens.json](story-editor/kitchens.json). Pour jouer en duo, compilez les deux cartouches avec la même campagne.
+
+## Éditeur de niveaux sur cartouche
+
+Depuis **HISTOIRE** dans le menu principal, appuyez deux fois sur **→**, puis sur **A** pour ouvrir **ÉDITEUR**. La bibliothèque offre **huit emplacements**. Avec **← / →**, choisissez une création ou **Nouvelle cuisine**. Commencez sur un plan vide ou reprenez la disposition du Phare, du Fast-food ou du Food Truck. Chaque modification est sauvegardée sur la cartouche.
+
+| Écran | Utilisation |
+|---|---|
+| **Plan** | Déplacez le curseur à la croix. **SELECT** ouvre la palette, **↑ / ↓** choisit un élément, **← / →** change de page et **A** équipe l’outil. Sur le plan, **A** pose l’élément. Le sol permet d’effacer une case. Reposer le chef ou un appareil le déplace. Les réserves d’ingrédients et de vaisselle peuvent être répétées. Dans la palette, **SELECT** annule la dernière pose. |
+| **Recettes** | **A** active un plat. **SELECT** montre ses ingrédients, ses ustensiles et les postes déjà placés. Les six recettes peuvent partager la même cuisine. Pour retirer un plat déjà commandé, retirez d’abord ses tickets. |
+| **Commandes** | Écrivez une file de 1 à 8 tickets. **↑ / ↓** choisit un ticket ou la ligne d’ajout, **A** choisit le plat, **← / →** déplace le ticket et **SELECT** le retire. Un même plat peut revenir plusieurs fois. Pendant le service, le guichet accepte chacun des deux tickets visibles. |
+| **Chrono / étoiles** | Réglez la durée de 5 s à 4 min 10 s et les deux seuils d’étoiles par pas de 5 s. |
+| **Nom** | **← / →** choisit l’une des douze positions, **↑ / ↓** change le caractère et **A** enregistre le nom. |
+
+**Tester**, ou **START** depuis le plan, lance un essai. Si un poste manque ou est inaccessible depuis le départ du chef, **A** ramène au plan avec l’outil ou la case à corriger. Après l’essai, le bilan affiche le temps réalisé. **A** ouvre le chrono et **B** retrouve la case en cours d’édition.
+
+Choisissez **Publier le niveau** pour faire apparaître le niveau dans **HISTOIRE → MES RESTOS**, après Les Halles. Ce restaurant devient accessible dès la première publication. **Jouer** depuis l’éditeur et jouer depuis la campagne alimentent le même record. Un essai de l’éditeur sert à régler la difficulté.
+
+La bibliothèque permet aussi de dupliquer, réordonner ou supprimer une cuisine. Modifier son plan, ses recettes, ses tickets ou son chrono la remet en brouillon et réinitialise ses étoiles. Pour conserver une version jouée, dupliquez-la avant modification. **PARAMÈTRES → Effacer** conserve les créations et leurs records.
 
 ## En cuisine
 
@@ -39,17 +92,31 @@ Au bilan, **A** relance le même service et **B** revient au choix du niveau.
 
 ## Modifier et compiler
 
-Ouvrez [Yook.gbsproj](Yook.gbsproj) dans **GB Studio 4.3.2**. Le menu **Jeu → Exporter sous → Export ROM** reconstruit la cartouche dans `build/rom`.
+Les textes affichés dans le jeu se modifient dans [textes.json](textes.json). Chaque clé rassemble les versions `fr` et `en`. Les menus, les fiches recettes, les tickets et les décors utilisent ces mêmes entrées. Pour renommer une option, modifiez sa traduction. Un libellé peut en reprendre un autre avec sa clé entre accolades. Ainsi, `MODE {menu.story}` suit automatiquement le nom du menu Histoire. Le champ facultatif `fit` indique la place ou la police utilisée à l’écran. Les champs comme `{n}` reçoivent leur valeur en jeu. Dans les recettes, `\n` passe à la ligne et chaque ligne dispose de 18 cases.
 
-Les durées, les commandes et les seuils d’étoiles sont définis dans [campaign.c](plugins/phare/engine/src/campaign.c). Les déplacements, les recettes et l’horloge de cuisine se trouvent dans [service.c](plugins/phare/engine/src/service.c). La commande `python .tools/draw_art.py` régénère les décors et leurs palettes.
+Pour fabriquer les deux cartouches avec Python, Pillow et la [CLI de GB Studio 4.3.2](https://github.com/chrismaltby/gb-studio/tree/v4.3.2#gb-studio-cli), lancez depuis la racine du dépôt :
+
+```powershell
+python .tools/build_roms.py
+```
+
+La commande vérifie les deux traductions, les glyphes et la place disponible avant de compiler chaque langue dans une copie temporaire du projet. Les sorties sont `build/rom/Yook-fr.gbc` et `build/rom/Yook-en.gbc`. Le script reconnaît la CLI locale sous `.tools/gb-studio-cli` ou la commande `gb-studio-cli` du PATH. L’option `--cli CHEMIN` permet de choisir une autre installation. Sous Windows, pour une CLI 4.3.2 compilée depuis les sources, copiez son dossier `out/cli` dans `.webpack/cli` de la même installation afin qu’elle retrouve ses ressources.
+
+Pour travailler dans l’éditeur, ouvrez [Yook.gbsproj](Yook.gbsproj) dans **GB Studio 4.3.2**. Après avoir modifié le catalogue, `python .tools/draw_art.py --graphics-only` actualise les ressources françaises du projet. **Jeu → Exporter sous → Export ROM** exporte cette version.
+
+Les durées, les commandes et les seuils d’étoiles de la campagne sont définis dans [story.json](story-editor/story.json). Les déplacements, les recettes et l’horloge de cuisine se trouvent dans [service.c](plugins/phare/engine/src/service.c). La commande `python .tools/draw_art.py` régénère les décors et leurs palettes.
 
 ## Essais sur la ROM
 
 Pour choisir directement l’un des douze niveaux, ouvrez la [ROM de test](build/test-complet/Yook-test.gbc) dans BGB. Elle charge automatiquement le fichier `Yook-test.sav` placé à côté d’elle. Chaque niveau affiche trois étoiles. Pour recréer cette paire après une compilation, copiez la ROM et la [sauvegarde complète](tests/saves/Yook.sav) dans un même dossier sous les noms `Yook-test.gbc` et `Yook-test.sav`.
 
-Avec Python, Pillow et PyBoy 2.7.0 installés, lancez les parcours à la manette. Le premier vérifie les douze niveaux, les recettes, les étoiles et la sauvegarde. Le second contrôle la cuisine du Phare et rejoue la victoire et l’expiration dans BGB à vitesse normale.
+Avec Python, Pillow et PyBoy 2.7.0 installés, lancez les parcours à la manette. Le premier vérifie les douze niveaux, les recettes, les étoiles et la sauvegarde. Le second contrôle la cuisine du Phare et rejoue la victoire et l’expiration dans BGB à vitesse normale. Le troisième construit des cuisines dans l’éditeur, y sert les six recettes et vérifie leur publication, leurs records et la réutilisation des emplacements.
 
 ```powershell
-python .tools/check_campaign.py build/rom/Yook.gbc
-python .tools/check_service.py build/rom/Yook.gbc --bgb
+python .tools/check_campaign.py build/rom/Yook-fr.gbc
+python .tools/check_service.py build/rom/Yook-fr.gbc --bgb
+python .tools/check_workshop.py build/rom/Yook-en.gbc
+python .tools/check_link.py build/rom/Yook-fr.gbc --guest-rom build/rom/Yook-en.gbc --loss
 ```
+
+Le test Link démarre deux instances de BGB et fait servir à J2 un panini cuit par J1. L’option `--loss` interrompt les données dans un sens et injecte des erreurs pendant le service.

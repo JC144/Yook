@@ -3,7 +3,8 @@
 
 #include <gbdk/platform.h>
 
-enum restaurant_id { PHARE, HALLES, FAST_FOOD, FOOD_TRUCK, RESTAURANTS };
+// Scene selectors used by the GB Studio kitchen transition.
+enum restaurant_id { PHARE, HALLES, FAST_FOOD, FOOD_TRUCK, CUSTOM_KITCHEN };
 enum item {
     EMPTY, TOMATO, CUCUMBER, CUT_TOMATO, CUT_CUCUMBER, SOUP, SALAD, EMPTY_PLATE, EMPTY_BOWL,
     BUN, RAW_STEAK, GRILLED_STEAK, LETTUCE, BURGER, SIDE_SALAD,
@@ -18,5 +19,6 @@ typedef struct {
 extern service_level_t active_level;
 extern UBYTE restaurant, earned_stars;
 void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED;
+void campaign_design_card(UBYTE index, UBYTE count) BANKED;
 
 #endif
