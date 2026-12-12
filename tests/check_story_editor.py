@@ -44,12 +44,11 @@ def wall_skins(page, url, folder):
     page.locator("#file").set_input_files(ROOT / "story-editor/story.json")
     page.locator("#confirm").click()
     assert swatches.get_by_role("button", name="Fast-food", exact=True).get_attribute("aria-pressed") == "true"
-    # Steak, grill and plates share one surface down the left side. Removing
-    # the grill exposes the steak cabinet and the upper rim of the plates.
+    # Removing a station exposes the drawer directly above it.
     before = [tile(i) for i in (10,20,30)]
     page.locator("#palette").get_by_role("button", name="Floor", exact=True).click()
     cells.nth(20).click()
-    assert tile(10) != before[0] and tile(30) != before[2]
+    assert tile(10) != before[0] and tile(30) == before[2] and tile(20) != before[1]
     page.locator("#undo").click()
     assert [tile(i) for i in (10,20,30)] == before
     # Across the top row, removing the board changes both adjoining supplies.
@@ -58,8 +57,7 @@ def wall_skins(page, url, folder):
     assert tile(1) != before[0] and tile(3) != before[2]
     page.locator("#undo").click()
     assert [tile(i) for i in (1,2,3)] == before
-    # Swapping the plates below the grill for floor exposes its drawer.
-    # A wall of any skin restores the same full-depth grate as the plates.
+    # A wall and a cabinet cover the front of the grill. Floor exposes it.
     backed = tile(20)
     cells.nth(30).click()
     exposed = tile(20)
@@ -88,7 +86,7 @@ def wall_skins(page, url, folder):
 
     # The second service uses the native Fast-food board.
     page.locator(".level-row").nth(1).click()
-    native = tile(0)
+    floor_before_skin_change = tile(11)
     floor = tile(11)
     page.locator("#palette").get_by_role("button", name="Wall", exact=True).click()
     def pick(name):
@@ -131,7 +129,8 @@ def wall_skins(page, url, folder):
     page.locator("#palette").get_by_role("button", name="Wall", exact=True).click()
     pick("Original")
     page.locator("#all-walls").click()
-    assert tile(0) == native
+    assert tile(11) == floor_before_skin_change
+    assert swatches.get_by_role("button", name="Original", exact=True).get_attribute("aria-pressed") == "true"
     level["wallSkins"]["11"] = "market"  # This is a floor tile.
     export.write_text(json.dumps(story), encoding="utf-8")
     page.locator("#file").set_input_files(export)
@@ -201,6 +200,58 @@ def wall_skins(page, url, folder):
     brush("Grill")
     cells.nth(64).click()  # The bottom map edge also exposes the drawer.
     assert tile(64) == isolated
+
+
+def appearance(page, url, folder):
+    page.goto(url)
+    page.locator("#workspace").wait_for()
+    cells = page.locator(".cell")
+    def tile(i):
+        return cells.nth(i).evaluate("cell => cell.style.getPropertyValue('--tile')")
+    def brush(name):
+        page.locator("#palette").get_by_role("button", name=name, exact=True).click()
+
+    grill, tomato, floor = (tile(i) for i in (20, 1, 11))
+    page.get_by_label("Cabinets", exact=True).select_option("lighthouse")
+    assert tile(20) == grill and tile(1) != tomato and tile(11) == floor
+    page.get_by_label("Floor", exact=True).select_option("lighthouse")
+    assert tile(11) != floor
+    brush("Floor")
+    page.locator("#detail-brush").select_option("repair")
+    cells.nth(11).click()
+    repaired = tile(11)
+    assert tile(12) != repaired
+    brush("Chef start")
+    cells.nth(11).click()
+    assert tile(11) == repaired
+    cells.nth(23).click()
+    assert tile(11) == repaired
+    brush("Wall")
+    page.locator("#detail-brush").select_option("porthole")
+    cells.nth(0).click()
+    decorated = tile(0)
+    page.locator("#undo").click()
+    assert tile(0) != decorated
+    page.locator("#redo").click()
+    with page.expect_download() as downloaded:
+        page.locator("#export").click()
+    export = folder / "appearance.json"
+    downloaded.value.save_as(export)
+    story = read(export)
+    level = story["restaurants"][0]["levels"][0]
+    assert level["floorVariations"] == {"11": "repair"} and level["wallVariations"] == {"0": "porthole"}
+    assert level["cabinetSkin"] == level["floorSkin"] == "lighthouse"
+    compile_story(story, read(ROOT / "story-editor/kitchens.json"), load_catalog(), "fr")
+    page.locator("#file").set_input_files(export)
+    page.locator("#confirm").click()
+    assert tile(0) == decorated and tile(11) == repaired
+    # Fixtures clear scenery when painted over it.
+    brush("Trash bin")
+    cells.nth(11).click()
+    brush("Floor")
+    page.locator("#detail-brush").select_option("")
+    cells.nth(11).click()
+    assert tile(11) == tile(12)
 
 
 def round_trip(page, url, folder):
@@ -276,6 +327,7 @@ if __name__ == "__main__":
                 url = f"http://127.0.0.1:{server.server_port}/story-editor/"
                 round_trip(browser.new_page(), url, Path(tmp))
                 wall_skins(browser.new_page(), url, Path(tmp))
+                appearance(browser.new_page(), url, Path(tmp))
                 browser.close()
         finally:
             server.shutdown()

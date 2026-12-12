@@ -4,13 +4,14 @@
 #include "design_rules.h"
 #include "design_store.h"
 #include "input.h"
+#include "kitchen_neighbors.h"
 #include "kitchen_menu.h"
 #include "menu_card.h"
 #include "worktop.h"
 
 enum screen {
     LIBRARY, ACTIONS, TEMPLATE, DESK, PLAN, PALETTE, RECIPES, REQUIREMENTS,
-    ORDERS, PICK_DISH, TIMING, NAME, SORT, DELETE_CHECK, PROBLEM
+    ORDERS, PICK_DISH, TIMING, NAME, SORT, DELETE_CHECK, PROBLEM, APPEARANCE
 };
 enum desk_item { EDIT_PLAN, EDIT_RECIPES, EDIT_ORDERS, EDIT_TIME, EDIT_NAME, TEST, PUBLISH };
 static const char tools[] = TOOL_CODES;
@@ -29,6 +30,12 @@ static const char * const templates[] = {
     TXT_EDITOR_EMPTY_PLAN, TXT_RESTAURANT_LIGHTHOUSE, TXT_RESTAURANT_FAST_FOOD,
     TXT_RESTAURANT_TRUCK
 };
+static const char * const styles[] = {
+    TXT_RESTAURANT_FAST_FOOD, TXT_RESTAURANT_TRUCK, TXT_RESTAURANT_LIGHTHOUSE, TXT_RESTAURANT_MARKET
+};
+static const char * const wall_details[] = {TXT_STYLE_PLAIN, TXT_STYLE_PORTHOLE, TXT_STYLE_WHEEL};
+static const char * const floor_details[] = {TXT_STYLE_PLAIN, TXT_STYLE_REPAIR, TXT_STYLE_SCUFF};
+static UBYTE style_row, wall_brush, floor_brush, old_detail;
 static const char * const desk_items[] = {
     TXT_EDITOR_PLAN, TXT_MENU_RECIPES, TXT_EDITOR_ORDERS, TXT_EDITOR_TIMING, TXT_EDITOR_NAME,
     TXT_EDITOR_TEST, TXT_EDITOR_PUBLISH
@@ -97,10 +104,10 @@ static void select_entry(void) {
 
 static void library_card(void) {
     UBYTE used = library_count(FALSE);
-    char slots[21];
-    menu_format(slots, TXT_EDITOR_SLOTS, used, 0);
+    char text[21];
+    menu_format(text, TXT_EDITOR_SLOTS, used, 0);
     middle(CARD_HEADER,TXT_MENU_EDITOR);
-    middle(CARD_HEADER+1,slots);
+    middle(CARD_HEADER+1,text);
     UBYTE is_new = new_entry();
     card_vignette(is_new ? BOOK : design.published ? STOVE : KITCHEN_PLAN,
                   index_in_list,used+(used<WORKSHOP_SLOTS));
@@ -108,19 +115,21 @@ static void library_card(void) {
         middle(CARD_LABEL,TXT_EDITOR_NEW);
         middle(CARD_FOOTER,TXT_HINT_CREATE);
     } else {
-        char stars[21], details[21];
-        menu_format(stars, TXT_EDITOR_STARS, design.stars, 0);
-        menu_format(details, design.level.count == 1 ? TXT_STATS_DISH : TXT_STATS_DISHES, design.level.count, 0);
         middle(CARD_LABEL,design.name);
         middle(CARD_LABEL+1,design.published ? TXT_EDITOR_PUBLISHED : TXT_EDITOR_DRAFT);
-        middle(CARD_STARS,stars);
-        line(3,CARD_CAPTION,details);
+        menu_format(text, TXT_EDITOR_STARS, design.stars, 0);
+        middle(CARD_STARS,text);
+        menu_format(text, design.level.count == 1 ? TXT_STATS_DISH : TXT_STATS_DISHES, design.level.count, 0);
+        line(3,CARD_CAPTION,text);
         duration(13,CARD_CAPTION,design.level.seconds);
         middle(CARD_FOOTER,TXT_HINT_OPEN);
     }
 }
 
-static void cursor_mark(void) { kitchen_blit(9,22,(cursor%10)*2,(cursor/10)*2+1,1,1); }
+static void cursor_mark(void) {
+    kitchen_blit(9,22,(cursor%10)*2,(cursor/10)*2+1,1,1);
+    draw_board_drawer(cursor);
+}
 static void plan_bar(void) {
     UBYTE space = menu_glyph(' ');
     fill_bkg_rect(0,14,20,4,PLAN_FONT_START+space);
@@ -181,7 +190,7 @@ void workshop_draw(void) BANKED {
             return;
         case PLAN:
             worktop_open_plan();
-            for (UBYTE i=0; i<CELL_COUNT; i++) design_cell(design.cells[i],i,TRUE);
+            for (UBYTE i=0; i<CELL_COUNT; i++) draw_plan_cell(i);
             cursor_mark();
             plan_bar();
             break;
@@ -190,9 +199,21 @@ void workshop_draw(void) BANKED {
             UBYTE start = tool & 0xF8u;
             for (UBYTE row=0; row<8; row++)
                 choice(3+row,tool_names[start+row],tool==start+row);
+            line(0,12,TXT_HINT_STYLE);
             line(0,13,TXT_HINT_PAGE);
             line(0,15,TXT_HINT_CHOOSE_BACK);
             line(0,17,TXT_HINT_UNDO);
+            break;
+        }
+        case APPEARANCE: {
+            static const char * const labels[] = {TXT_STYLE_CABINET, TXT_TOOL_WALL, TXT_TOOL_FLOOR, TXT_STYLE_WALL_DETAIL, TXT_STYLE_FLOOR_DETAIL};
+            const char *values[] = {styles[design.cabinet], design.wall ? styles[design.wall-1] : TXT_STYLE_PLAIN,
+                                    styles[design.floor], wall_details[wall_brush], floor_details[floor_brush]};
+            middle(0,TXT_STYLE_TITLE);
+            for (UBYTE i = 0; i < 5; i++) {
+                choice(2+i*3,labels[i],i==style_row);
+                line(3,3+i*3,values[i]);
+            }
             break;
         }
         case RECIPES:
@@ -290,6 +311,7 @@ static void changed(void) {
 }
 static void begin_edit(void) {
     screen = DESK;
+    wall_brush = floor_brush = style_row = 0;
     desk_item = tool = recipe = ticket = timing = 0;
     cursor = design_find('@');
     if (cursor==NO_CELL) cursor=34;
@@ -316,15 +338,17 @@ static void enter_name(void) {
 }
 
 static void redraw_neighbors(UBYTE cell) {
-    if (cell >= 10) design_cell(design.cells[cell-10],cell-10,TRUE);
-    if (cell%10 < 9) design_cell(design.cells[cell+1],cell+1,TRUE);
-    if (cell < CELL_COUNT-10) design_cell(design.cells[cell+10],cell+10,TRUE);
-    if (cell%10) design_cell(design.cells[cell-1],cell-1,TRUE);
+    if (cell >= 10) draw_plan_cell(cell-10);
+    if (cell%10 < 9) draw_plan_cell(cell+1);
+    if (cell < CELL_COUNT-10) draw_plan_cell(cell+10);
+    if (cell%10) draw_plan_cell(cell-1);
 }
 
 static void place(void) {
     char tile = tools[tool];
-    if (design.cells[cursor]==tile) return;
+    UBYTE detail = tile == '#' ? wall_brush : tile == '.' ? floor_brush :
+                   tile == '@' && design.cells[cursor] == '.' ? terrain_detail(cursor) : 0;
+    if (design.cells[cursor]==tile && (tile == '@' || terrain_detail(cursor)==detail)) return;
     moved_from = NO_CELL;
     // Dispensers may repeat. Each appliance, shelf, pass and chef has its own state.
     const char *unique = "@GIJDMUSRVHW";
@@ -334,22 +358,25 @@ static void place(void) {
         if (moved_from!=NO_CELL) {
             moved_tile = tile;
             design.cells[moved_from] = '.';
-            design_cell('.',moved_from,TRUE);
+            draw_plan_cell(moved_from);
         }
     }
     undo_cell = cursor;
     old_tile = design.cells[cursor];
+    old_detail = terrain_detail(cursor);
+    set_terrain_detail(cursor,detail);
     undo_published = design.published;
     undo_stars = design.stars;
     design.cells[cursor] = tile;
     redraw_neighbors(cursor);
     if (moved_from != NO_CELL) redraw_neighbors(moved_from);
-    changed();
+    if (old_tile != tile) changed();
     library_save();
 }
 static void undo(void) {
     if (undo_cell==NO_CELL) return;
     design.cells[undo_cell] = old_tile;
+    set_terrain_detail(undo_cell,old_detail);
     if (moved_from!=NO_CELL) design.cells[moved_from] = moved_tile;
     cursor = undo_cell;
     undo_cell = NO_CELL;
@@ -416,6 +443,7 @@ UBYTE workshop_tick(void) BANKED {
             case TEMPLATE: case ACTIONS: case DESK: screen=LIBRARY; select_entry(); break;
             case SORT: case DELETE_CHECK: screen=ACTIONS; action_item=0; break;
             case PALETTE: screen=PLAN; break;
+            case APPEARANCE: screen=PALETTE; break;
             case PICK_DISH: screen=ORDERS; break;
             case REQUIREMENTS: screen=RECIPES; break;
             default: screen=DESK; break;
@@ -507,7 +535,7 @@ UBYTE workshop_tick(void) BANKED {
                 if (h && (UBYTE)(cursor%10+h)<10) cursor+=h;
                 else if (v && (UBYTE)(cursor+v*10)<CELL_COUNT) cursor+=v*10;
                 else if (INPUT_A_PRESSED) { place(); plan_bar(); }
-                design_cell(design.cells[previous],previous,TRUE);
+                draw_plan_cell(previous);
                 cursor_mark();
                 if (previous!=cursor) show_hovered_tool();
                 return EDITING;
@@ -520,8 +548,19 @@ UBYTE workshop_tick(void) BANKED {
                 tool=target<0 ? 0 : target>=(INT16)sizeof(tools)-1 ? sizeof(tools)-2 : target;
             }
             if (INPUT_A_PRESSED) screen=PLAN;
+            if (INPUT_START_PRESSED) screen=APPEARANCE;
             if (INPUT_SELECT_PRESSED) { undo(); screen=PLAN; }
             break;
+        case APPEARANCE: {
+            scroll_index(&style_row,v,4);
+            static UBYTE * const values[] = {&design.cabinet, &design.wall, &design.floor, &wall_brush, &floor_brush};
+            if (h) {
+                scroll_index(values[style_row],h,style_row == 1 ? 4 : style_row >= 3 ? 2 : 3);
+                if (style_row < 3) library_save();
+            }
+            if (INPUT_A_PRESSED) screen=PALETTE;
+            break;
+        }
         case RECIPES:
             scroll_index(&recipe,v,DISH_COUNT-1);
             if (INPUT_SELECT_PRESSED) screen=REQUIREMENTS;

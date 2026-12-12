@@ -2,10 +2,8 @@
 #include <string.h>
 #include "design_rules.h"
 #include "kitchen_layouts.h"
-#include "screen_tiles.h"
 #include "worktop.h"
 
-static const char tools[] = TOOL_CODES;
 static const UBYTE dishes[DISH_COUNT] = {SOUP,SALAD,BURGER,SIDE_SALAD,HOT_PANINI,WAFFLE};
 static const char * const needs[DISH_COUNT] = {"TDMB","TCDAS","KNRTDU","LTDAS","PH","FVW"};
 UBYTE issue_cell;
@@ -23,16 +21,11 @@ UBYTE design_find(char code) BANKED {
     return NO_CELL;
 }
 
-void design_cell(char code, UBYTE cell, UBYTE editing) BANKED {
-    UBYTE i = 0;
-    if (editing && code == '#') {
-        draw_linked_wall(cell,0,TRUE);
-        return;
-    }
-    if (worktop_fixture(cell,0)) return;
-    if (!editing && code == '@') code = '.';
-    while (tools[i] && tools[i] != code) i++;
-    kitchen_blit((i%10)*2,(editing ? 58 : 38)+(i/10)*2,(cell%10)*2,(cell/10)*2,2,2);
+void draw_plan_cell(UBYTE cell) BANKED {
+    char code = design.cells[cell];
+    if (code == '#') draw_terrain(cell,design.wall,WALL_TERRAIN);
+    else if (code == '.' || code == '@') draw_terrain(cell,design.floor,code == '@' ? START_MARKER : FLOOR_TERRAIN);
+    else worktop_fixture(cell,0);
 }
 
 void design_template(UBYTE id) BANKED {
@@ -40,14 +33,15 @@ void design_template(UBYTE id) BANKED {
     design.level.seconds = 120;
     design.level.two_stars = 100;
     design.level.three_stars = 80;
+    // Theme indices follow the kitchen catalogue (fast-food, truck, phare, market).
+    design.cabinet = design.floor = id == 2 ? 0 : id == 3 ? 1 : 2;
+    design.wall = design.cabinet+1;
     if (!id) {
         memset(design.cells,'.',CELL_COUNT);
         design.cells[54] = '@';
         return;
     }
     memcpy(design.cells, id == 1 ? quay_layout : id == 2 ? fast_food_layout : food_truck_layout, CELL_COUNT);
-    if (id == 2) design.cells[design_find('M')] = 'R';
-    if (id == 3) design.cells[design_find('D')] = 'V';
     UBYTE first = (id-1)*2;
     design.recipes = 3u << first;
     design.level.count = 2;

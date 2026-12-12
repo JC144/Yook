@@ -13,7 +13,6 @@
 #include "kitchen_menu.h"
 #include "kitchen_neighbors.h"
 #include "workshop.h"
-#include "wall_tiles.h"
 #include "worktop.h"
 
 // One service tick per vertical blank. The CGB refresh rate is 59.7275 Hz.
@@ -41,7 +40,7 @@ static const cook_rule_t iron = {BATTER, EMPTY, WAFFLE, FRAMES(6), FRAMES(13), F
 typedef struct {
     const cook_rule_t *rule;
     UINT16 age;
-    UBYTE active, picture, cell, strip;
+    UBYTE active, picture, cell;
 } cooker_t;
 enum appliance { SOUP_POT, STEAK_GRILL, SANDWICH_PRESS, IRON, APPLIANCES };
 static cooker_t cookers[APPLIANCES];
@@ -111,7 +110,7 @@ static void draw_board(prep_t *p) {
         if (p->frames >= CHOP_FRAMES) picture += 3;
         else picture += p->frames / 20;
     }
-    stamp_cell(picture * 2, restaurant == CUSTOM_KITCHEN && p == &mixing ? 34 : 20, p->cell);
+    worktop_fixture(p->cell, picture);
 }
 
 static void draw_cooker(cooker_t *c) {
@@ -126,11 +125,7 @@ static void draw_cooker(cooker_t *c) {
     }
     if (picture != c->picture) {
         c->picture = picture;
-        if ((c == &cookers[STEAK_GRILL] || c == &cookers[SOUP_POT]) && worktop_fixture(c->cell,picture)) return;
-        if (restaurant == CUSTOM_KITCHEN && c != &cookers[SOUP_POT]) {
-            if (picture) kitchen_blit(picture,44,(c->cell%10)*2+1,(c->cell/10)*2,1,1);
-            else design_cell(layout[c->cell], c->cell, FALSE);
-        } else stamp_cell(picture * 2, c->strip, c->cell);
+        worktop_fixture(c->cell, picture);
     }
 }
 
@@ -251,10 +246,9 @@ static UBYTE counter_transfer(void) {
         chef->hand = counter_stage == PLATED_SALAD ? salad_dish : EMPTY_PLATE;
         counter_stage = BARE_COUNTER;
     } else return FALSE;
-    if (counter_stage == BARE_COUNTER && worktop_fixture(salad_cell,0)) return TRUE;
-    if (restaurant == CUSTOM_KITCHEN && salad_dish == SIDE_SALAD && counter_stage >= PLATED_CUCUMBER)
-        draw_item(counter_stage == PLATED_SALAD ? SIDE_SALAD : LETTUCE, (salad_cell%10)*2, (salad_cell/10)*2);
-    else stamp_cell(counter_stage * 2, 24, salad_cell);
+    UBYTE frame = counter_stage;
+    if (salad_dish == SIDE_SALAD && frame >= PLATED_CUCUMBER) frame += 2;
+    worktop_fixture(salad_cell, frame);
     return TRUE;
 }
 
@@ -268,11 +262,11 @@ static UBYTE burger_transfer(void) {
     else if (!chef->hand && (burger_stage == COMPLETE || burger_stage == OPEN_BUN)) {
         chef->hand = burger_stage == COMPLETE ? BURGER : BUN;
         burger_stage = NO_BUN;
-        stamp_cell(0, 36, burger_cell);
+        worktop_fixture(burger_cell,0);
         return TRUE;
     } else return FALSE;
     chef->hand = EMPTY;
-    stamp_cell(burger_stage*2, 36, burger_cell);
+    worktop_fixture(burger_cell,burger_stage);
     return TRUE;
 }
 
@@ -284,14 +278,13 @@ static UBYTE island_transfer(UBYTE slot) {
     UBYTE cell = shelves[slot];
     if (ready_dish(chef->hand) && island_dishes[slot] == EMPTY) {
         island_dishes[slot] = chef->hand;
-        if (restaurant == CUSTOM_KITCHEN) draw_item(chef->hand, (cell%10)*2, (cell/10)*2);
-        else stamp_cell(chef->hand == first_dish ? 12 : 14, 22, cell);
+        static const UBYTE frame[] = {1,2,0,0,0,0,0,0,3,4,0,5,0,0,6};
+        worktop_fixture(cell, frame[chef->hand-SOUP]);
         chef->hand = EMPTY;
     } else if (chef->hand == EMPTY && island_dishes[slot] != EMPTY) {
         chef->hand = island_dishes[slot];
         island_dishes[slot] = EMPTY;
-        if (restaurant == CUSTOM_KITCHEN) design_cell(layout[cell], cell, FALSE);
-        else stamp_cell((cell % 10)*2, (cell / 10)*2, cell);
+        worktop_fixture(cell, 0);
     } else return FALSE;
     return TRUE;
 }
@@ -356,31 +349,6 @@ static UBYTE is_wall(char code) {
     return code == '#' || (code >= '1' && code <= '4');
 }
 
-static const UBYTE *wall_parts(UBYTE cell, UBYTE style) {
-    return wall_quadrants[style] + 4*kitchen_neighbors(cell);
-}
-
-void load_wall_tiles(void) BANKED {
-    VBK_REG = 1;
-    set_bkg_data(WALL_TILE_START, WALL_TILE_COUNT, (const UBYTE *)wall_pixels);
-    VBK_REG = 0;
-}
-
-void draw_linked_wall(UBYTE cell, UBYTE style, UBYTE editing) BANKED {
-    UBYTE x = cell % 10, y = cell / 10;
-    const UBYTE *parts = wall_parts(cell, style);
-    UBYTE tiles[4], attrs[4];
-    for (UBYTE i = 0; i < 4; i++) {
-        UBYTE part = parts[i];
-        tiles[i] = WALL_TILE_START + (part & 63);
-        attrs[i] = 8 | (editing ? 3 : wall_palettes[style]) | ((part >> 1) & 0x60);
-    }
-    set_bkg_tiles(2*x,2*y,2,2,tiles);
-    VBK_REG = 1;
-    set_bkg_tiles(2*x,2*y,2,2,attrs);
-    VBK_REG = 0;
-}
-
 static void setup_kitchen(void) {
     first_dish = SOUP;
     second_dish = SALAD;
@@ -397,34 +365,26 @@ static void setup_kitchen(void) {
     }
     for (UBYTE i = 0; i < APPLIANCES; i++) {
         cookers[i].active = cookers[i].picture = 0;
-        cookers[i].strip = i == IRON ? 34 : 22;
     }
-    UBYTE used[8] = {0}, walls_loaded = FALSE;
+    worktop_init();
+    // The ticket cells are fully drawn after the queue is initialized.
+    kitchen_blit(0,14,0,14,7,2);
+    kitchen_blit(19,14,19,14,1,2);
+    kitchen_blit(0,16,0,16,20,2);
     for (UBYTE i = 0; i < CELL_COUNT; i++) {
         char tile = layout[i];
-        if (!is_wall(tile) || (tile == '#' && restaurant != CUSTOM_KITCHEN)) continue;
-        const UBYTE *parts = wall_parts(i, tile == '#' ? 0 : tile - '0');
-        for (UBYTE q = 0; q != 4; q++) {
-            UBYTE id = parts[q] & 63;
-            used[id >> 3] |= 1u << (id & 7);
+        if (tile == '.' && !terrain_detail(i)) {
+            i = draw_floor_run(i);
+            continue;
         }
-        walls_loaded = TRUE;
-    }
-    if (walls_loaded) load_wall_tiles();
-    UBYTE full = worktop_init(used);
-    if (full) {
-        if (restaurant == CUSTOM_KITCHEN) kitchen_blit(0,14,0,14,20,4);
-        else kitchen_blit(0,0,0,0,20,18);
-    }
-    for (UBYTE i = 0; i < CELL_COUNT; i++) {
-        char tile = layout[i];
-        // Native boards already contain their connected Original walls.
-        if (is_wall(tile) && (tile != '#' || restaurant == CUSTOM_KITCHEN)) {
-            draw_linked_wall(i, tile == '#' ? 0 : tile - '0', FALSE);
-        }
-        else if (restaurant == CUSTOM_KITCHEN) design_cell(tile, i, FALSE);
-        else if (restaurant == HALLES && (i == 62 || i == 65 || i == 68)) stamp_cell(18,18,i);
-        else worktop_fixture(i,0);
+        if (tile == '#' && !terrain_detail(i) && restaurant != CUSTOM_KITCHEN) {
+            if (restaurant == HALLES && (i == 62 || i == 65 || i == 68)) stamp_cell(18,18,i);
+            else stamp_cell(i%10*2,i/10*2,i);
+        } else if (is_wall(tile)) {
+            draw_terrain(i,tile == '#' ? design.wall : tile-'0',WALL_TERRAIN);
+        } else if (tile == '.' || tile == '@') {
+            draw_terrain(i,design.floor,FLOOR_TERRAIN);
+        } else worktop_fixture(i,0);
         switch (tile) {
             case '@': chef->cell_x = i % 10; chef->cell_y = i / 10; break;
             case BOARD: cutting.cell = i; break;
@@ -476,6 +436,7 @@ void service_init(void) BANKED {
         chef->cell_y = next / 10;
         place_chef();
     }
+    draw_board_drawer(NO_CELL);
     seconds_left = active_level.seconds;
     kitchen_menu_close();
     service_state = SERVICE_RUNNING;

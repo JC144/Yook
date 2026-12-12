@@ -1,5 +1,6 @@
 #pragma bank 255
 #include <string.h>
+#include <stddef.h>
 #include "design_store.h"
 
 // Two complete revisions fit in bank zero after the original campaign medals.
@@ -13,17 +14,29 @@ typedef struct {
     UINT16 checksum;
     library_t data;
 } revision_t;
-#define REVISIONS ((volatile revision_t *)0xA100u)
+// Keep the two v1 revisions intact until a complete v2 revision is committed.
+typedef struct {
+    UBYTE used, order[WORKSHOP_SLOTS], slots[WORKSHOP_SLOTS][offsetof(kitchen_design_t, cabinet)];
+} legacy_library_t;
+typedef struct {
+    UBYTE committed, version, generation;
+    UINT16 checksum;
+    legacy_library_t data;
+} legacy_revision_t;
+#define LEGACY ((volatile legacy_revision_t *)0xA100u)
+#define REVISIONS ((volatile revision_t *)0xA900u)
+typedef char check_save_bounds[(0xA100u+2*sizeof(legacy_revision_t) <= 0xA900u &&
+                                0xA900u+2*sizeof(revision_t) <= 0xC000u) ? 1 : -1];
 #define VALID_REVISION 0xC7
 static UBYTE current, has_library;
 UBYTE design_slot;
 kitchen_design_t design;
 UBYTE workshop_play, workshop_elapsed;
 
-static UINT16 checksum(volatile revision_t *r) {
-    UINT16 sum = 0x5931u + r->generation;
-    volatile UBYTE *p = (volatile UBYTE *)&r->data;
-    for (UINT16 i = 0; i < sizeof(library_t); i++) {
+static UINT16 checksum(UBYTE generation, volatile void *data, UINT16 size) {
+    UINT16 sum = 0x5931u + generation;
+    volatile UBYTE *p = data;
+    for (UINT16 i = 0; i < size; i++) {
         sum = (sum << 5) | (sum >> 11);
         sum += *p++;
     }
@@ -32,8 +45,33 @@ static UINT16 checksum(volatile revision_t *r) {
 
 static UBYTE valid(UBYTE index) {
     volatile revision_t *r = &REVISIONS[index];
-    return r->committed == VALID_REVISION && r->version == 1 &&
-        r->data.used <= WORKSHOP_SLOTS && r->checksum == checksum(r);
+    return r->committed == VALID_REVISION && r->version == 2 &&
+        r->data.used <= WORKSHOP_SLOTS && r->checksum == checksum(r->generation,&r->data,sizeof(r->data));
+}
+
+static void import_legacy(void) {
+    volatile legacy_revision_t *latest = NULL;
+    for (UBYTE i = 0; i < 2; i++) {
+        volatile legacy_revision_t *r = &LEGACY[i];
+        if (r->committed != VALID_REVISION || r->version != 1 || r->data.used > WORKSHOP_SLOTS ||
+            r->checksum != checksum(r->generation,&r->data,sizeof(r->data))) continue;
+        if (!latest || (UBYTE)(r->generation-latest->generation) == 1) latest = r;
+    }
+    if (!latest) return;
+    volatile revision_t *r = &REVISIONS[0];
+    r->committed = 0;
+    r->version = 2;
+    r->generation = 0;
+    memset((void *)&r->data,0,sizeof(r->data));
+    r->data.used = latest->data.used;
+    memcpy((void *)r->data.order,(const void *)latest->data.order,WORKSHOP_SLOTS);
+    for (UBYTE i = 0; i < WORKSHOP_SLOTS; i++) {
+        memcpy((void *)&r->data.slots[i],(const void *)latest->data.slots[i],sizeof(latest->data.slots[i]));
+        r->data.slots[i].cabinet = r->data.slots[i].floor = 2;
+    }
+    r->checksum = checksum(0,&r->data,sizeof(r->data));
+    r->committed = VALID_REVISION;
+    has_library = TRUE;
 }
 
 void library_load(void) BANKED {
@@ -43,6 +81,7 @@ void library_load(void) BANKED {
     if (valid(1) && (!has_library || (UBYTE)(REVISIONS[1].generation - REVISIONS[0].generation) == 1)) {
         current = has_library = 1;
     }
+    if (!has_library) import_legacy();
     workshop_play = BUILTIN_SERVICE;
 }
 
@@ -50,7 +89,7 @@ static volatile revision_t *begin_revision(void) {
     SWITCH_RAM(0);
     volatile revision_t *next = &REVISIONS[current ^ 1];
     next->committed = 0;
-    next->version = 1;
+    next->version = 2;
     next->generation = has_library ? REVISIONS[current].generation + 1 : 0;
     if (has_library) memcpy((void *)&next->data, (const void *)&REVISIONS[current].data, sizeof(library_t));
     else memset((void *)&next->data, 0, sizeof(library_t));
@@ -58,7 +97,7 @@ static volatile revision_t *begin_revision(void) {
 }
 
 static void commit(volatile revision_t *r) {
-    r->checksum = checksum(r);
+    r->checksum = checksum(r->generation,&r->data,sizeof(r->data));
     r->committed = VALID_REVISION;
     current ^= 1;
     has_library = TRUE;

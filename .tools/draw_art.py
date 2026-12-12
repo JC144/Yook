@@ -6,7 +6,7 @@ import uuid
 
 from PIL import Image, ImageDraw
 from localization import LANGUAGES, TICKET_FONT, load_catalog, write_header
-from wall_art import cabinet_tile
+from wall_art import CABINET_MARKER, CABINET_SLOT, FRONT_Y, cabinet_tile, kitchen_palette
 
 ROOT = Path(__file__).resolve().parents[1]
 GB = ["#071821", "#306850", "#86c06c", "#e0f8cf"]
@@ -118,6 +118,18 @@ ITEMS = ["", "tomato", "cucumber", "cut_t", "cut_c", "soup", "salad", "plate", "
 ITEM_PAL = [0,3,4,3,4,5,4,6,6]
 
 
+def trash_opening(size):
+    opening = Image.new("L", (size, size), 0)
+    pen = ImageDraw.Draw(opening)
+    middle = size // 2
+    pen.rectangle((0, middle + 1, size - 1, size - 1), fill=1)
+    # Stagger the transition between the two darkest Game Boy shades.
+    for y in (middle - 1, middle):
+        for x in range(y % 2, size, 2):
+            pen.point((x, y), fill=1)
+    return opening
+
+
 def fixture(kind, stage=0):
     countertop = kind in ("island", "T", "C", "D", "A", "B", "S", "G", "X")
     im = cabinet_tile() if countertop else cell(1)
@@ -136,18 +148,25 @@ def fixture(kind, stage=0):
         ln((2,3,6,3),3)
         ln((8,8,12,8),1)
     elif kind=="island":
-        # A shallow inset tray marks the two places for finished dishes.
-        d.rounded_rectangle((3,3,12,8), radius=2, outline=1)
-        ln((5,8,10,8),3)
+        # A square well like the overhead shelf, with its wood above the palette change at row 8.
+        box((0,0,15,11),3)
+        d.rounded_rectangle((2,0,13,11), radius=2, fill=0)
+        d.rounded_rectangle((3,1,12,10), radius=2, fill=3)
+        d.rounded_rectangle((4,2,11,8), radius=1, fill=0)
+        box((4,2,11,7),1)
     elif kind in ("T","C"):
-        box((1,1,14,10),1,3)
-        for x,y in [(2,3),(8,2),(5,5)]:
-            if kind=="T":
-                d.ellipse((x,y,x+5,y+4),fill=2,outline=0)
-                d.point((x+2,y+1),3)
-            else:
-                d.line((x,y+3,x+4,y),fill=2,width=3)
-                d.point((x+3,y),3)
+        # One large item per bin. The stem and diagonal are legible at 1x.
+        box((1,0,14,11),1,0)
+        box((2,1,13,9),3)
+        if kind=="T":
+            d.ellipse((3,2,12,10),fill=2,outline=0)
+            d.line([(5,1),(7,3),(10,1)],fill=1,width=2)
+            d.line((5,5,6,4),fill=3)
+        else:
+            d.line((4,8,11,3),fill=0,width=5)
+            d.line((4,7,10,3),fill=2,width=3)
+            d.line((6,5,9,3),fill=3)
+        ln((2,10,13,10),1)
     elif kind=="D":
         d.rounded_rectangle((1,2,14,10),radius=2,fill=2,outline=1)
         ln((3,3,6,3),3)
@@ -161,21 +180,31 @@ def fixture(kind, stage=0):
             d.polygon([(4,9),(8,4),(11,4),(8,8)],fill=3,outline=0)
             ln((3,10,5,8),0)
     elif kind=="M":
-        box((0,0,15,15),0)
-        box((1,11,14,13),1)
-        for x in (3,7,11): ln((x,13,x+1,12),2)
-        d.rounded_rectangle((2,5,13,12),radius=3,fill=1,outline=3)
-        ln((0,7,2,7),2)
-        ln((13,7,15,7),2)
-        d.ellipse((2,4,13,8),fill=0,outline=2)
+        box((0,0,15,15),3)
+        # Two grate teeth leave daylight between the curved pot and the cooker.
+        box((1,10,14,11),0)
+        for x in (4,10): ln((x,9,x+1,9),0)
+        ln((3,10,5,10),1)
+        d.point((12,10),3)
+        ln((0,4,2,4),1)
+        ln((13,4,15,4),1)
+        d.polygon([(2,2),(13,2),(13,5),(12,6),(11,7),(10,8),
+                   (5,8),(4,7),(3,6),(2,5)],fill=1,outline=0)
+        d.polygon([(3,3),(11,3),(11,5),(9,7),(6,7),(4,6),(3,5)],fill=2)
+        ln((3,5,4,6),3)
+        ln((9,7,10,7),1)
+        d.ellipse((2,1,13,4),fill=0,outline=1)
+        d.arc((2,1,13,4),0,180,fill=2)
         if stage in (1,2):
-            for x,y in [(4,6),(7,5),(10,6)]:d.point((x,y-(stage%2)),3)
+            for x,y in [(5,2),(8,3),(10,2)]:d.point((x,y if stage==1 else 5-y),3)
         if stage in (3,4):
-            for x in (4,8,12):ln([(x,5),(x-1,3),(x+(stage%2),1),(x,0)],3)
+            for x in (4,9):
+                drift = 1 if stage == 3 else -1
+                ln([(x,4),(x+drift,3),(x-drift,1),(x,0)],1)
         if stage==5:
-            d.polygon([(2,7),(3,4),(6,5),(8,3),(11,5),(13,5),(13,8)], fill=0)
-            ln((5,5,6,6),1)
-            ln((9,4,10,5),1)
+            d.polygon([(2,4),(3,1),(6,2),(8,0),(11,2),(13,2),(13,5)], fill=0)
+            ln((5,2,6,3),1)
+            ln((9,1,10,2),1)
     elif kind in ("A","B","S"):
         if kind in ("A","B"):
             dish = object_art("plate" if kind=="A" else "bowl")
@@ -189,18 +218,19 @@ def fixture(kind, stage=0):
                 food = object_art("cut_t" if stage==2 else "cut_c").resize((12,12),Image.Resampling.NEAREST)
                 im.paste(food,(2,-2),food.point(lambda v: 255 if v else 0))
     elif kind=="G":
-        # A service bell sits on an oval foot on the same plane as the shelves.
-        box((2,1,13,5),0)
-        for x in (3,7,11): ln((x,2,x+1,2),3)
-        d.ellipse((2,6,13,10), fill=0)
-        d.ellipse((3,6,12,9), fill=1, outline=3)
-        d.pieslice((3,3,12,12), 180, 360, fill=2, outline=0)
-        ln((5,6,6,5),3)
-        ln((7,2,8,2),0)
+        box((0,0,15,FRONT_Y-1),3)
+        # A narrow plunger, polished dome and undercut foot at native resolution.
+        ln((7,1,9,1),0)
+        d.point((8,2),0)
+        d.polygon([(3,7),(4,5),(6,3),(10,3),(12,5),(13,7)],fill=2,outline=0)
+        ln([(5,5),(6,4),(7,4)],3)
+        ln([(11,4),(11,5),(12,6)],1)
+        ln((4,7,12,7),1)
+        for x in (5,11): d.point((x,8),1)
+        ln((4,9,12,9),0)
     elif kind=="X":
-        box((2,2,13,10),1)
-        box((3,4,12,9),0)
-        ln((2,10,13,10),3)
+        box((0,0,15,FRONT_Y-1),3)
+        im.paste(trash_opening(10), (3,1))
     return im
 
 
@@ -223,8 +253,11 @@ class Canvas:
         img.putpalette([int(c[i:i+2],16) for c in GB for i in (1,3,5)] + [0]*756)
         img.convert("RGB").save(path)
         w,h=self.im.size
+        colors = self.pal
+        if name in ("cuisine","fast_food","food_truck","atelier"):
+            colors = colors.point([CABINET_SLOT if i == CABINET_MARKER else kitchen_palette(i) for i in range(256)])
         write_json(Path(str(path)+".gbsres"),dict(_resourceType="background",id=ident("bg/"+name),
-            name=name,symbol="bg_"+name,tileColors=runs(self.pal.tobytes()),filename=path.name,
+            name=name,symbol="bg_"+name,tileColors=runs(colors.tobytes()),filename=path.name,
             width=w//8,height=h//8,imageWidth=w,imageHeight=h,autoColor=False))
 
 
@@ -313,17 +346,12 @@ def kitchen(tr):
     stripes, stripes_pal = kitchen_tile("#", 0, 0, False)
     metal, metal_pal = kitchen_tile("#", 0, 1, True)
     write_wall_assets(ROOT, [(fixture("wall"), "plain", 2), (stripes, "stripes", stripes_pal),
-                             (metal, "metal", metal_pal), (c.im.crop((32,96,48,112)), "porthole", 0),
+                             (metal, "metal", metal_pal), (fixture("wall"), "plain", 0),
                              (awning, "market", 4)], PALETTES)
     link_native_walls(c, FLOOR, "quay")
-    for i in range(9):c.paste(fixture("D",i),i*16,160,2 if not i else 3 if i<5 else 4)
-    for i in range(6):c.paste(fixture("M",i),i*16,176,5)
-    for i,kind in enumerate(("soup","salad")):
-        tile = fixture("island")
-        dish = object_art(kind).resize((14,13),Image.Resampling.NEAREST)
-        tile.paste(dish,(1,-1),dish.point(lambda v: 255 if v else 0))
-        c.paste(tile,96+i*16,176,ITEM_PAL[ITEMS.index(kind)])
-    for i,pal in enumerate([2,2,3,4,4]):c.paste(fixture("S",i),i*16,192,pal)
+    from wall_art import bake_stations
+    from restaurant_art import workshop_tools, layout
+    bake_stations(c, layout("quay"), workshop_tools())
     for i,pal in enumerate([0,5,4]):c.paste(tickets[i],48*i,208,pal)
     digits(c,224 + HUD_TEXT_Y % 8)
     label(c.im,81,224,"!",3)

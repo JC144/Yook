@@ -79,7 +79,7 @@ Les bacs fournissent les légumes crus à volonté. Sur la planche, A dépose le
 
 | Plat | Préparation | Cuisson et retrait |
 |---|---|---|
-| Burger | Poser un pain sur le poste burger. Ajouter une tomate coupée et un steak cuit, dans l’ordre voulu. | Le steak cuit sur le gril en 6 s et brûle à 18 s. Reprendre le steak, puis le burger assemblé, avec A les mains vides. |
+| Burger | Poser un pain sur le poste burger. Ajouter une tomate coupée et un steak haché cuit, dans l’ordre voulu. | Le steak haché cuit sur le gril en 6 s et brûle à 18 s. Reprendre le steak, puis le burger assemblé, avec A les mains vides. |
 | Salade de laitue | Poser une assiette au poste salade. Ajouter une tomate coupée et de la laitue crue. | A les mains vides prend la salade. |
 | Panini chaud | Déposer un panini de la réserve dans la presse. | Prêt à 4 s, brûlé à 14 s. A les mains vides retire le panini. |
 | Gaufre | Poser un sachet dans le bol. Tenir B pendant 1 s pour mélanger, puis prendre la pâte avec A et la verser dans le gaufrier. | Prête à 6 s, brûlée à 16 s. A les mains vides retire la gaufre. |
@@ -112,6 +112,10 @@ A...@....#
 Les postes sont solides et s’utilisent depuis une case de sol adjacente. Pour avancer les deux recettes en parallèle, lancer la première soupe, poser une assiette sur le plan de travail, puis y déposer un concombre coupé. Au tintement, prendre un bol et servir la soupe. Le concombre attend sur l’assiette jusqu’au retour du cuisinier.
 
 ## Image et son
+
+Chaque équipement et chaque réserve occupe une case de 16 × 16 px. Au-dessus du sol, du départ du chef ou du bord inférieur de la carte, le symbole et ses états occupent les douze rangées supérieures. Les quatre rangées du bas montrent un tiroir à la couleur du meuble. Au-dessus d’un autre meuble ou d’un mur, chaque état dispose d’un dessin pleine case dans la palette de l’objet. Les chants latéraux se raccordent aux cases solides voisines. Les deux dessins du gril montrent la viande crue, les marques de cuisson, la fumée d’avertissement et la viande brûlée.
+
+Le restaurant fournit les styles du meuble, des murs et du sol que le niveau peut remplacer individuellement. Les motifs locaux se posent sur le terrain. Un hublot et une roue restent des murs solides. Les réparations et rayures de sol sont praticables, y compris au départ du chef.
 
 Le bandeau inférieur se lit sur deux lignes de 16 px. La première montre les deux tickets de gauche à droite, avec une silhouette de bol fumant ou d’assiette garnie. La seconde affiche le temps en `M:SS`, le nombre de plats livrés sur l’objectif du niveau et l’icône de l’objet tenu. Une case de ticket libérée en fin de file reste vide.
 

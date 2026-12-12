@@ -59,7 +59,11 @@ function crop(source, x, y, size = 16) {
 export async function loadSprites(rules) {
     const palettes = await Promise.all(Array.from({length: 8}, (_, i) => palette("quai_" + i)));
     const [fast, truck, quay, workshop, menu, chef, apron, wallSheet, worktopSheet] = await Promise.all([
-        ...["fast_food", "food_truck", "cuisine", "atelier"].map(n => background(n, palettes)),
+        ...["fast_food", "food_truck", "cuisine", "atelier"].map(async name => {
+            const colors = [...palettes];
+            colors[6] = await palette("cabinet_" + (["cuisine","atelier"].includes(name) ? "lighthouse" : name));
+            return background(name, colors);
+        }),
         Promise.all(Array.from({length: 4}, (_, i) => palette("yook_" + i))).then(p => background("menu", p)),
         source("assets/sprites/chef.png"), palette("chef"), source("story-editor/walls.png"), source("story-editor/worktops.png")
     ]);
@@ -71,12 +75,35 @@ export async function loadSprites(rules) {
     for (const [theme, sheet] of Object.entries({fast_food: fast, food_truck: truck, lighthouse: quay, market})) {
         boards[theme] = Array.from({length: 70}, (_, i) => crop(sheet, i%10*16, Math.floor(i/10)*16));
     }
-    const tiles = Object.fromEntries(Object.keys(rules.tiles).map((code, i) =>
-        [code, crop(workshop, i%10*16, 304 + Math.floor(i/10)*16)]));
-    const walls = Object.fromEntries(Object.entries({original: 0, ...rules.wallSkins}).map(([skin, code]) =>
-        [skin, Array.from({length: 16}, (_, mask) => crop(wallSheet, mask*16, Number(code)*16))]));
-    const worktops = Object.fromEntries(Object.keys(rules.tiles).map((code, i) =>
-        [code, Array.from({length: 16}, (_, mask) => crop(worktopSheet, mask*16, i*16))]));
+    const themes = Object.keys(rules.themes).sort((a,b) => Number(rules.wallSkins[a])-Number(rules.wallSkins[b]));
+    const wallStyles = ["original", ...themes];
+    const {frames, drawers, symbolHeight} = await json("fixture-frames.json");
+    const cache = new Map();
+    function cached(key, render) {
+        if (!cache.has(key)) cache.set(key, render());
+        return cache.get(key);
+    }
+    function wall(skin, mask, detail = null) {
+        const row = wallStyles.indexOf(skin) + (Object.keys(rules.wallVariations).indexOf(detail)+1)*wallStyles.length;
+        return cached("w/"+row+"/"+mask, () => crop(wallSheet, mask*16, row*16));
+    }
+    function floor(skin, detail = null) {
+        const row = wallStyles.length*(1+Object.keys(rules.wallVariations).length) + themes.indexOf(skin) +
+            (Object.keys(rules.floorVariations).indexOf(detail)+1)*themes.length;
+        return cached("f/"+row, () => crop(wallSheet, 0, row*16));
+    }
+    function station(code, mask, skin, frame = 0) {
+        const column = mask & 14;  // A solid neighbor to the south selects full-tile artwork.
+        const row = frames[code][0]+frame;
+        if (column & 4) return cached([row,column].join("/"), () => crop(worktopSheet,column*16,row*16));
+        return cached([row,column,skin].join("/"), () => {
+            const out = canvas(16, 16);
+            const ctx = out.getContext("2d");
+            ctx.drawImage(worktopSheet,column*16,row*16,16,symbolHeight,0,0,16,symbolHeight);
+            ctx.drawImage(worktopSheet,column*16,drawers[skin]*16,16,16-symbolHeight,0,symbolHeight,16,16-symbolHeight);
+            return out.toDataURL();
+        });
+    }
     const ctx = chef.getContext("2d");
     const pixels = ctx.getImageData(0, 0, 16, 16);
     for (let p = 0; p < pixels.data.length; p += 4) {
@@ -90,5 +117,5 @@ export async function loadSprites(rules) {
     const dishes = {BURGER: crop(workshop, 64, 240), SIDE_SALAD: crop(workshop, 80, 240),
         HOT_PANINI: crop(workshop, 112, 240), WAFFLE: crop(workshop, 0, 256),
         SOUP: crop(quay, 80, 144), SALAD: crop(quay, 96, 144)};
-    return {boards, tiles, walls, worktops, icons, dishes, chef: crop(chef, 0, 0)};
+    return {boards, wall, floor, station, icons, dishes, chef: crop(chef, 0, 0)};
 }

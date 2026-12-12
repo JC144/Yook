@@ -81,6 +81,11 @@ static void select_level(void) {
     UBYTE stage = selected_stage();
     active_level = story_levels[stage].service;
     restaurant = story_levels[stage].scene;
+    design.cabinet = story_levels[stage].cabinet;
+    design.floor = story_levels[stage].floor;
+    design.wall = 0;
+    if (story_levels[stage].details) memcpy(design.details, story_levels[stage].details, DETAIL_BYTES);
+    else memset(design.details, 0, DETAIL_BYTES);
     memcpy(design.cells, story_levels[stage].layout, CELL_COUNT);
 }
 

@@ -16,14 +16,14 @@
       {"slot": 10, "seconds": 145, "threeStars": 105, "twoStars": 125, "orders": ["BURGER","BURGER","SIDE_SALAD","BURGER","SIDE_SALAD","SIDE_SALAD","BURGER","BURGER"]}
     ]},
     {"theme": "food_truck", "levels": [
-      {"slot": 12, "seconds": 75, "threeStars": 44, "twoStars": 60, "orders": ["HOT_PANINI","WAFFLE","HOT_PANINI","WAFFLE","HOT_PANINI"]},
-      {"slot": 13, "seconds": 85, "threeStars": 55, "twoStars": 70, "orders": ["WAFFLE","HOT_PANINI","WAFFLE","WAFFLE","HOT_PANINI","WAFFLE"]},
-      {"slot": 14, "seconds": 100, "threeStars": 68, "twoStars": 84, "orders": ["HOT_PANINI","WAFFLE","WAFFLE","HOT_PANINI","HOT_PANINI","WAFFLE","HOT_PANINI","WAFFLE"]}
+      {"slot": 12, "wallVariations": {"62":"wheel","67":"wheel"}, "seconds": 75, "threeStars": 44, "twoStars": 60, "orders": ["HOT_PANINI","WAFFLE","HOT_PANINI","WAFFLE","HOT_PANINI"]},
+      {"slot": 13, "wallVariations": {"62":"wheel","67":"wheel"}, "seconds": 85, "threeStars": 55, "twoStars": 70, "orders": ["WAFFLE","HOT_PANINI","WAFFLE","WAFFLE","HOT_PANINI","WAFFLE"]},
+      {"slot": 14, "wallVariations": {"62":"wheel","67":"wheel"}, "seconds": 100, "threeStars": 68, "twoStars": 84, "orders": ["HOT_PANINI","WAFFLE","WAFFLE","HOT_PANINI","HOT_PANINI","WAFFLE","HOT_PANINI","WAFFLE"]}
     ]},
     {"theme": "lighthouse", "levels": [
-      {"slot": 0, "seconds": 120, "threeStars": 80, "twoStars": 100, "orders": ["SOUP","SALAD","SOUP","SALAD","SALAD","SOUP"]},
-      {"slot": 1, "seconds": 95, "threeStars": 55, "twoStars": 75, "orders": ["SALAD","SALAD","SOUP","SALAD","SOUP"]},
-      {"slot": 2, "seconds": 125, "threeStars": 85, "twoStars": 105, "orders": ["SOUP","SOUP","SALAD","SOUP","SALAD","SALAD","SOUP"]}
+      {"slot": 0, "wallVariations": {"62":"porthole","65":"porthole","68":"porthole"}, "seconds": 120, "threeStars": 80, "twoStars": 100, "orders": ["SOUP","SALAD","SOUP","SALAD","SALAD","SOUP"]},
+      {"slot": 1, "wallVariations": {"62":"porthole","65":"porthole","68":"porthole"}, "seconds": 95, "threeStars": 55, "twoStars": 75, "orders": ["SALAD","SALAD","SOUP","SALAD","SOUP"]},
+      {"slot": 2, "wallVariations": {"62":"porthole","65":"porthole","68":"porthole"}, "seconds": 125, "threeStars": 85, "twoStars": 105, "orders": ["SOUP","SOUP","SALAD","SOUP","SALAD","SALAD","SOUP"]}
     ]},
     {"theme": "market", "levels": [
       {"slot": 4, "seconds": 100, "threeStars": 60, "twoStars": 80, "orders": ["SALAD","SALAD","SOUP","SALAD","SOUP","SALAD"]},

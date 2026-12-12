@@ -27,9 +27,11 @@ Choisissez un restaurant et un niveau dans **Campaign library**. **New restauran
 
 Dans **Tile palette**, choisissez une case puis peignez le plan de 10 × 7 cases par clic ou glisser. Réglez la durée et les seuils en secondes dans **Service settings**. **Order queue** accepte jusqu’à huit tickets. Le menu **⋯** d’un ticket permet de le déplacer ou de le retirer. L’éditeur conserve le brouillon dans ce navigateur et signale les postes manquants ou inaccessibles avant l’export.
 
-Pour habiller les murs, choisissez **Kitchen → Wall**, puis une texture dans **Wall skin**. Peignez un mur ou cliquez sur **Apply to all walls** pour définir le style du niveau. Vous pouvez mélanger les quatre textures et choisir **Original** pour retrouver le décor initial. Dans le JSON du niveau, `wallSkin` définit le style par défaut et `wallSkins` indique les exceptions par numéro de case, de 0 en haut à gauche à 69 en bas à droite. La ROM utilise les mêmes textures.
+Dans **Kitchen appearance**, choisissez le meuble, le mur et le sol du niveau. Chaque réglage hérite du thème du restaurant par défaut. Les équipements et les réserves gardent leurs couleurs propres sur tous les meubles. Les plans de travail voisins se raccordent horizontalement. Le tiroir apparaît au-dessus du sol, du départ du chef ou du bord inférieur du plan. Si un autre meuble ou un mur occupe la case juste en dessous, un dessin agrandi de l’équipement ou de la réserve occupe les 16 × 16 pixels. Le gril montre les mêmes étapes de cuisson dans chaque restaurant et dans les cuisines personnalisées. La [planche des équipements et des réserves](story-editor/kitchen-asset-board.png) présente les deux dessins côte à côte.
 
-Un plan personnalisé hérite de la texture du restaurant quand le fichier ne précise pas de style. Par exemple, les murs du Fast-food gardent leurs rayures après un import. Les murs, les réserves et les postes de travail se raccordent lorsqu’ils partagent un côté. Le gril montre un tiroir si la case du dessous est du sol, le départ du chef ou le bord du plan. Au-dessus d’un mur ou d’un autre poste, sa grille occupe toute la profondeur. Ce dessin suit aussi les étapes de cuisson. Peindre, déplacer ou effacer un élément actualise les cases voisines dans les deux éditeurs.
+Pour placer un hublot ou une roue, choisissez **Kitchen → Wall**, puis une option de **Paint variation**. **Floor** propose une réparation et des rayures. Choisissez **Plain** pour enlever un motif. Le hublot est un décor de mur. Le poste **Serving window** permet de servir les commandes. **Wall skin** permet aussi de peindre une autre texture sur une seule case ou de l’appliquer à tous les murs.
+
+Les champs facultatifs du JSON sont `cabinetSkin`, `wallSkin` et `floorSkin`. Les thèmes sont `fast_food`, `food_truck`, `lighthouse` et `market`. Les murs acceptent aussi `original`. Les textures locales (`wallSkins`) et les motifs (`wallVariations` et `floorVariations`) utilisent le numéro de case de 0 à 69. Par exemple, `"wallVariations": {"62":"porthole"}` place un hublot sur le troisième mur de la dernière rangée. Les codes du plan, les collisions et les recettes restent indépendants de ces choix.
 
 **Export JSON** télécharge toute la campagne. **Import JSON** rouvre ce fichier pour continuer les modifications. Pour essayer l’export dans les deux langues, passez son chemin au compilateur.
 
@@ -45,7 +47,7 @@ Depuis **HISTOIRE** dans le menu principal, appuyez deux fois sur **→**, puis 
 
 | Écran | Utilisation |
 |---|---|
-| **Plan** | Déplacez le curseur à la croix. **SELECT** ouvre la palette, **↑ / ↓** choisit un élément, **← / →** change de page et **A** équipe l’outil. Sur le plan, **A** pose l’élément. Le sol permet d’effacer une case. Reposer le chef ou un appareil le déplace. Les réserves d’ingrédients et de vaisselle peuvent être répétées. Dans la palette, **SELECT** annule la dernière pose. |
+| **Plan** | Déplacez le curseur à la croix. **SELECT** ouvre la palette, **↑ / ↓** choisit un élément, **← / →** change de page et **A** équipe l’outil. Sur le plan, **A** pose l’élément. Le sol permet d’effacer une case. Reposer le chef ou un appareil le déplace. Les réserves d’ingrédients et de vaisselle peuvent être répétées. Dans la palette, **START** ouvre les réglages du meuble, du mur, du sol et des motifs à peindre. **SELECT** annule la dernière pose. |
 | **Recettes** | **A** active un plat. **SELECT** montre ses ingrédients, ses ustensiles et les postes déjà placés. Les six recettes peuvent partager la même cuisine. Pour retirer un plat déjà commandé, retirez d’abord ses tickets. |
 | **Commandes** | Écrivez une file de 1 à 8 tickets. **↑ / ↓** choisit un ticket ou la ligne d’ajout, **A** choisit le plat, **← / →** déplace le ticket et **SELECT** le retire. Un même plat peut revenir plusieurs fois. Pendant le service, le guichet accepte chacun des deux tickets visibles. |
 | **Chrono / étoiles** | Réglez la durée de 5 s à 4 min 10 s et les deux seuils d’étoiles par pas de 5 s. |
@@ -73,7 +75,7 @@ En cuisine, **START** ouvre le menu de pause sur **REPRENDRE**. Déplacez la spa
 
 ### Fast-food
 
-- **Burger.** Prenez un steak cru en haut à gauche et posez-le sur le gril juste en dessous. Pendant les 6 secondes de cuisson, posez un pain sur le poste burger, juste au-dessus du bac à pains. Coupez une tomate à la planche. Ajoutez le steak cuit et la tomate coupée sur le pain, dans l’ordre voulu. Prenez le burger avec **A**.
+- **Burger.** Prenez un steak haché cru en haut à gauche et posez-le sur le gril juste en dessous. Pendant les 6 secondes de cuisson, posez un pain sur le poste burger, juste au-dessus du bac à pains. Coupez une tomate à la planche. Ajoutez le steak cuit et la tomate coupée sur le pain, dans l’ordre voulu. Prenez le burger avec **A**.
 - **Salade de laitue.** Posez une assiette sur le comptoir en bas à droite. Ajoutez une tomate coupée et une feuille de laitue crue, puis reprenez l’assiette garnie avec **A**.
 
 ### Food Truck

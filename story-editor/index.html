@@ -64,9 +64,17 @@
               <div class="wall-heading"><h3 id="wall-title">Wall skin</h3><button type="button" id="all-walls">Apply to all walls</button></div>
               <div id="wall-swatches" role="group" aria-labelledby="wall-title"></div>
             </div>
+            <div class="detail-brush" id="detail-options" hidden><label for="detail-brush">Paint variation</label><select id="detail-brush"></select></div>
           </section>
         </div>
         <aside class="inspector" aria-label="Level settings">
+          <section class="panel settings"><div class="panel-heading"><h2>Kitchen appearance</h2></div>
+            <div class="settings-body skin-fields">
+              <div><label for="cabinetSkin">Cabinets</label><select id="cabinetSkin"></select></div>
+              <div><label for="wallSkin">Walls</label><select id="wallSkin"></select></div>
+              <div><label for="floorSkin">Floor</label><select id="floorSkin"></select></div>
+            </div>
+          </section>
           <section class="panel settings"><div class="panel-heading"><h2>Service settings</h2><span class="clock-icon" aria-hidden="true"></span></div>
             <div class="settings-body">
               <label for="seconds">Time limit</label><div class="number-field"><input id="seconds" type="number" min="1" max="255" required><span>sec</span></div>

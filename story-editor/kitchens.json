@@ -11,6 +11,9 @@
     "quay": ["##T#D#C###","B........#","M........G","#...IJ...#","S........X","A...@....#","##########"]
   },
   "wallSkins": {"fast_food": "1", "food_truck": "2", "lighthouse": "3", "market": "4"},
+  "cabinetPalettes": {"fast_food": 3, "food_truck": 5, "lighthouse": 0, "market": 4},
+  "wallVariations": {"porthole": "Porthole", "wheel": "Bus wheel"},
+  "floorVariations": {"repair": "Repaired patch", "scuff": "Scuff marks"},
   "recipes": {
     "BURGER": {"label": "Burger", "needs": "KNRTDU"},
     "SIDE_SALAD": {"label": "Lettuce salad", "needs": "LTDAS"},
@@ -22,7 +25,7 @@
   "tiles": {
     ".":"Floor", "#":"Wall", "@":"Chef start", "G":"Serving window", "X":"Trash bin", "I":"Shelf 1", "J":"Shelf 2",
     "T":"Tomatoes", "D":"Cutting board", "M":"Soup pot", "C":"Cucumbers", "B":"Bowls", "S":"Salad counter", "A":"Plates",
-    "K":"Raw steaks", "N":"Burger buns", "L":"Lettuce", "U":"Burger counter", "R":"Grill", "P":"Cold paninis",
+    "K":"Raw burger patties", "N":"Burger buns", "L":"Lettuce", "U":"Burger counter", "R":"Grill", "P":"Cold paninis",
     "F":"Waffle mix", "H":"Panini press", "V":"Mixing bowl", "W":"Waffle iron"
   },
   "groups": {"Kitchen": ".#@GXIJ", "Equipment": "DMRSUHVW", "Supplies": "TCKNLPFBA"},

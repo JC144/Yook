@@ -1,10 +1,15 @@
 #pragma bank 255
+#include <string.h>
+#include "actor.h"
+#include "design_rules.h"
+#include "linked_list.h"
 #include "worktop.h"
 #include "bankdata.h"
 #include "data_manager.h"
 #include "kitchen_neighbors.h"
 #include "menu_card.h"
-#include "worktop_edges.h"
+#include "palette.h"
+#include "kitchen_palettes.h"
 #include "screen_tiles.h"
 #include "vm_ui.h"
 
@@ -16,20 +21,60 @@
 #define RECIPE_TILES (20u * 18u - BANK_TILES)
 static far_ptr_t sources[2];
 static UBYTE gaps[2], full_screen;
-static const UBYTE reversed[] = {0,8,4,12,2,10,6,14,1,9,5,13,3,11,7,15};
 
-static UBYTE station(char code) {
-    return code >= 'A' && code <= 'Z';
+// The board and its drawer meet halfway through a background tile. Keep the
+// board in its own palette and lay just the four drawer rows over it.
+#define DRAWER_PALETTE 6u
+#define HANDLE_PALETTE 7u
+// Slots 0 and 1 belong to the two chefs. Kitchens have no NPCs.
+#define board_drawer actors[2]
+static UBYTE previous_sprite_count;
+static const metasprite_t drawer_parts[] = {
+    {0,0,0,DRAWER_PALETTE}, {0,0,4,HANDLE_PALETTE},
+    {0,8,2,DRAWER_PALETTE | S_FLIPX}, {0,0,4,HANDLE_PALETTE | S_FLIPX},
+    {metasprite_end}
+};
+static metasprite_t * const drawer_frames[] = {(metasprite_t *)drawer_parts, (metasprite_t *)&drawer_parts[2]};
+static const spritesheet_t drawer_sheet = {.n_metasprites=2, .metasprites=drawer_frames};
+
+static void remove_board_drawer(void) {
+    for (actor_t *actor = actors_active_head; actor; actor = actor->next) {
+        if (actor == &board_drawer) {
+            DL_REMOVE_ITEM(actors_active_head,actor);
+            allocated_sprite_tiles = previous_sprite_count;
+            break;
+        }
+    }
+    board_drawer.flags = 0;
 }
 
-static UBYTE workstation_mask(UBYTE x, UBYTE y) {
-    UBYTE i = (y/2)*10 + x/2;
-    if (y >= 14 || !station(design.cells[i])) return 0;
-    return kitchen_neighbors(i);
-}
-
-static UBYTE needs_pattern(UBYTE x, UBYTE y) {
-    return y < 14 && (workstation_mask(x,y) || design.cells[y/2*10 + x/2] == 'R');
+void draw_board_drawer(UBYTE cursor_cell) BANKED {
+    UBYTE cell = design_find('D');
+    UBYTE mask = cell == NO_CELL ? 4u : kitchen_neighbors(cell);
+    if (mask & 4u) {
+        board_drawer.flags |= ACTOR_FLAG_HIDDEN;
+        return;
+    }
+    if (!(board_drawer.flags & ACTOR_FLAG_ACTIVE)) {
+        previous_sprite_count = allocated_sprite_tiles;
+        board_drawer.base_tile = (allocated_sprite_tiles + 1u) & 0xfeu;
+        allocated_sprite_tiles = board_drawer.base_tile + sizeof(board_drawer_pixels)/16;
+        set_sprite_data(board_drawer.base_tile+4,2,board_drawer_pixels[2]);
+        memcpy(&SprPalette[DRAWER_PALETTE],cabinet_colors[design.cabinet],sizeof(SprPalette[0]));
+        SprPalette[HANDLE_PALETTE].c1 = SprPalette[DRAWER_PALETTE].c0;
+        set_sprite_palette(DRAWER_PALETTE,2,&SprPalette[DRAWER_PALETTE].c0);
+        board_drawer.sprite.bank = CURRENT_BANK;
+        board_drawer.sprite.ptr = (void *)&drawer_sheet;
+        board_drawer.anim_tick = 255;
+        DL_PUSH_HEAD(actors_active_head,&board_drawer);
+    }
+    board_drawer.flags = ACTOR_FLAG_ACTIVE | ACTOR_FLAG_PINNED;
+    board_drawer.pos.x = PX_TO_SUBPX((cell%10)*16+8);
+    board_drawer.pos.y = PX_TO_SUBPX((cell/10)*16+12+16);
+    set_sprite_data(board_drawer.base_tile,2,board_drawer_pixels[(mask & 8u) != 0]);
+    set_sprite_data(board_drawer.base_tile+2,2,board_drawer_pixels[(mask & 2u) != 0]);
+    // The plan cursor replaces the lower-left tile of the selected cell.
+    board_drawer.frame = cursor_cell == cell;
 }
 
 static void read_tilesets(void) {
@@ -47,8 +92,10 @@ static void read_tilesets(void) {
 }
 
 void worktop_open_plan(void) BANKED {
+    remove_board_drawer();
     read_tilesets();
     full_screen = PLAN_BACKGROUND;
+    terrain_cache_init(FALSE);
     // Keep the plan labels available while station art occupies the menu atlas.
     VBK_REG = 1;
     for (UBYTE i = 0; i != sizeof(menu_glyphs); i++) {
@@ -58,92 +105,65 @@ void worktop_open_plan(void) BANKED {
         SetBankedBkgData(PLAN_FONT_START+i, 1, set->tiles+(UWORD)id*16, sources[bank].bank);
     }
     VBK_REG = 0;
-    load_wall_tiles();
+    set_bkg_palette(0, 8, kitchen_palettes);
+    set_bkg_palette(CABINET_SLOT,1,cabinet_colors[design.cabinet]);
 }
 
 // GB Studio uses this routine to restore both chunks of a scene's tileset.
 void load_bkg_tileset(const tileset_t *tiles, UBYTE bank) BANKED;
 void worktop_close_plan(void) BANKED {
+    remove_board_drawer();
     for (UBYTE i = 0; i != 2; i++) {
         VBK_REG = i;
         load_bkg_tileset(sources[i].ptr, sources[i].bank);
     }
     VBK_REG = 0;
+    set_bkg_palette(0, 8, &BkgPalette[0].c0);
     full_screen = SHARED_BACKGROUND;
 }
 
-UBYTE worktop_init(const UBYTE *wall_slots) BANKED {
+void worktop_init(void) BANKED {
+    remove_board_drawer();
     read_tilesets();
-    // Most kitchens fit their joined stations beside the wall graphics.
-    // In that case the native background, HUD and recipe atlas stay in VRAM.
-    UBYTE available = 0, needed = 0;
-    for (UBYTE i = 0; i != 64; i++)
-        if (!(wall_slots[i >> 3] & (1u << (i & 7)))) available++;
-    for (UBYTE i = 0; i < CELL_COUNT; i++)
-        if (needs_pattern(i%10*2,i/10*2)) needed++;
-    full_screen = needed > available/4;
-    if (!full_screen) {
-        UBYTE next = 0;
-        for (UBYTE i = 0; i < CELL_COUNT; i++) {
-            UBYTE x = i%10*2, y = i/10*2;
-            if (!needs_pattern(x,y)) continue;
-            UBYTE ids[4];
-            for (UBYTE q = 0; q != 4; q++, next++) {
-                while (wall_slots[next >> 3] & (1u << (next & 7))) next++;
-                ids[q] = BANK_TILES + next;
-            }
-            set_bkg_tiles(x,y,2,2,ids);
-        }
-    }
-    return full_screen;
+    full_screen = FULL_BACKGROUND;
+    // The scene fades in after setup. Its saved palette drives the fade.
+    memcpy(&BkgPalette[CABINET_SLOT],cabinet_colors[design.cabinet],sizeof(BkgPalette[0]));
+    terrain_cache_init(TRUE);
 }
 
-static void display_tile(UBYTE x, UBYTE y, UBYTE attr, const UBYTE *source, UBYTE bank, UBYTE window_slot) {
-    UWORD slot = window_slot ? BANK_TILES + window_slot : (UWORD)y*20+x;
-    UBYTE vbank = !full_screen || slot >= BANK_TILES;
-    UBYTE tile = full_screen ? (vbank ? slot - BANK_TILES : slot) : get_bkg_tile_xy(x,y);
-    UBYTE mask = (window_slot || full_screen == PLAN_BACKGROUND) ? 0 : workstation_mask(x,y);
-    if (mask) {
-        UBYTE pixels[16], output[16];
-        MemcpyBanked(pixels, source, sizeof(pixels), bank);
-        UBYTE shape = profile[design.cells[y/2*10 + x/2] - 'A'];
-        const UBYTE *edge = edges[edge_index[shape][mask*4 + (y&1)*2 + (x&1)]];
-        for (UBYTE row = 0; row < 8; row++) {
-            UBYTE src_row = (attr & 0x40) ? 7-row : row;
-            for (UBYTE plane = 0; plane != 2; plane++) {
-                UBYTE data = pixels[src_row*2+plane];
-                if (attr & 0x20) data = (reversed[data & 15] << 4) | reversed[data >> 4];
-                output[row*2+plane] = (data & edge[0]) | edge[1+plane];
-            }
-            edge += 3;
-        }
-        attr &= ~0x60;
-        VBK_REG = vbank;
-        set_bkg_data(tile, 1, output);
-    } else {
-        VBK_REG = vbank;
-        SetBankedBkgData(tile, 1, source, bank);
-    }
-    attr = (attr & ~8u) | (vbank << 3);
-    VBK_REG = 1;
-    if (window_slot) set_win_tile_xy(x,y,attr);
-    else set_bkg_tile_xy(x,y,attr);
-    VBK_REG = 0;
-    if (window_slot) set_win_tile_xy(x,y,tile);
-    else set_bkg_tile_xy(x,y,tile);
-}
-
+// Copy a short run of atlas entries at once. The HUD, tickets and recipe
+// illustrations share this path, including GB Studio's tile flips and banks.
 static void blit(UBYTE sx, UBYTE sy, UBYTE dx, UBYTE dy, UBYTE w, UBYTE h, UBYTE window_slot) {
     UWORD offset = (UWORD)sy * image_tile_width + sx;
     while (h--) {
-        for (UBYTE col = 0; col < w; col++) {
-            UBYTE attr = ReadBankedUBYTE(image_attr_ptr + offset + col, image_attr_bank);
-            UBYTE id = ReadBankedUBYTE(image_ptr + offset + col, image_bank);
-            UBYTE bank = (attr >> 3) & 1;
-            if (id >= 128) id -= gaps[bank];
-            const tileset_t *set = sources[bank].ptr;
-            display_tile(dx+col,dy,attr,set->tiles + (UWORD)id*16,sources[bank].bank,window_slot);
-            if (window_slot) window_slot++;
+        UBYTE col = 0;
+        while (col < w) {
+            UBYTE ids[4], attrs[4];
+            UBYTE n = w-col;
+            if (n > 4) n = 4;
+            MemcpyBanked(ids,image_ptr+offset+col,n,image_bank);
+            MemcpyBanked(attrs,image_attr_ptr+offset+col,n,image_attr_bank);
+            UWORD slot = window_slot ? BANK_TILES+window_slot : (UWORD)dy*20+dx+col;
+            for (UBYTE i = 0; i < n; i++, slot++) {
+                UBYTE bank = (attrs[i] >> 3) & 1;
+                UBYTE id = ids[i];
+                if (id >= 128) id -= gaps[bank];
+                const tileset_t *set = sources[bank].ptr;
+                UBYTE vbank = slot >= BANK_TILES;
+                ids[i] = vbank ? slot-BANK_TILES : slot;
+                attrs[i] = (attrs[i] & ~8u) | (vbank << 3);
+                VBK_REG = vbank;
+                SetBankedBkgData(ids[i],1,set->tiles + (UWORD)id*16,sources[bank].bank);
+            }
+            VBK_REG = 1;
+            if (window_slot) set_win_tiles(dx+col,dy,n,1,attrs);
+            else set_bkg_tiles(dx+col,dy,n,1,attrs);
+            VBK_REG = 0;
+            if (window_slot) {
+                set_win_tiles(dx+col,dy,n,1,ids);
+                window_slot += n;
+            } else set_bkg_tiles(dx+col,dy,n,1,ids);
+            col += n;
         }
         offset += image_tile_width;
         dy++;
@@ -151,7 +171,7 @@ static void blit(UBYTE sx, UBYTE sy, UBYTE dx, UBYTE dy, UBYTE w, UBYTE h, UBYTE
 }
 
 void kitchen_blit(UBYTE sx, UBYTE sy, UBYTE dx, UBYTE dy, UBYTE w, UBYTE h) BANKED {
-    if (!full_screen && !needs_pattern(dx,dy)) stamp(sx,sy,dx,dy,w,h);
+    if (!full_screen) stamp(sx,sy,dx,dy,w,h);
     else blit(sx,sy,dx,dy,w,h,FALSE);
 }
 
@@ -162,10 +182,7 @@ void kitchen_recipe_icon(UBYTE sx, UBYTE sy, UBYTE column) BANKED {
 
 UBYTE worktop_fixture(UBYTE cell, UBYTE picture) BANKED {
     char code = design.cells[cell];
-    if (!station(code)) return FALSE;
-    UBYTE x = cell % 10 * 2, y = cell / 10 * 2;
-    UBYTE mask = workstation_mask(x,y);
-    if (!mask && code != 'R' && full_screen != PLAN_BACKGROUND) return FALSE;
-    upload_worktop(code,picture,mask,x,y,full_screen);
+    if (code < 'A' || code > 'Z') return FALSE;
+    upload_worktop(code, picture, kitchen_neighbors(cell), cell % 10 * 2, cell / 10 * 2);
     return TRUE;
 }

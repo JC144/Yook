@@ -97,10 +97,8 @@ def test_soup_animation(rom):
         def compare_pots():
             native = lighthouse.gb.screen.image.crop(original)
             isolated = editor.gb.screen.image.crop(moved)
-            # Compare the pot itself at its original resolution, including its
-            # lower vents. The surrounding countertop depends on its neighbors.
-            for rect in ((3,5,13,12), (1,11,15,14)):
-                assert native.crop(rect).tobytes() == isolated.crop(rect).tobytes()
+            assert native.crop((0,0,16,12)).tobytes() == isolated.crop((0,0,16,12)).tobytes()
+            assert native.crop((0,12,16,16)).tobytes() != isolated.crop((0,12,16,16)).tobytes()
         compare_pots()
         for pad in (lighthouse, editor):
             pad.start_soup()
@@ -171,13 +169,13 @@ def test_grill_animation(rom):
             assert p.snap(grill) == idle
         finally:
             p.gb.stop(False)
-    drawer = (0,11,16,16)
+    symbol, base = (0,0,16,12), (0,12,16,16)
     for story, native, exposed in zip(*cycles):
         assert story.tobytes() == native.tobytes()
-        assert exposed.crop((0,0,16,11)).tobytes() == native.crop((0,0,16,11)).tobytes()
-        assert exposed.crop(drawer).tobytes() == cycles[2][0].crop(drawer).tobytes()
-        assert exposed.crop(drawer).tobytes() != native.crop(drawer).tobytes()
-    print("Story, native and edited grills retain their correct fronts through cooking and cleanup.")
+        assert native.crop(symbol).tobytes() != exposed.crop(symbol).tobytes()
+        assert exposed.crop(base).tobytes() == cycles[2][0].crop(base).tobytes()
+        assert native.crop(base).tobytes() != exposed.crop(base).tobytes()
+    print("All eight grill frames play in both the full-tile and drawer views.")
 
 
 def test_workshop(rom):
@@ -310,6 +308,51 @@ def test_workshop(rom):
     print("Editor, validation, undo, six mixed recipes, test timing, publication, shared stars, copy, order and cold boot verified.")
 
 
+def test_legacy_appearance(rom):
+    # A v1 library with one published, rated kitchen in physical slot 3.
+    from restaurant_art import layout
+    data = bytearray(9 + 8*98)
+    data[:2] = bytes([1, 3])
+    start = 9+3*98
+    data[start:start+98] = (b"OLD QUAY".ljust(13,b"\0") + "".join(layout("quay")).encode() +
+                            bytes([120,80,100,2,5,6,0,0,0,0,0,0,3,1,3]))
+    total = 0x5931 + 17
+    for byte in data:
+        total = (((total << 5) | (total >> 11)) + byte) & 0xffff
+    record = bytes([0xc7,1,17]) + total.to_bytes(2,"little") + data
+    save = bytearray(32768)
+    save[256:256+len(record)] = record
+    p = Editor(rom,save=BytesIO(save))
+    p.boot()
+    p.expect(None,9,"OLD QUAY")
+    p.expect(None,12,p.text("editor.stars",n=3))
+    p.keys("a","down","a","a")
+    cabinet = (32,0,48,16)  # tomato supply
+    before = p.gb.screen.image.crop(cabinet)
+    p.keys("select","start")
+    p.expect(None,0,p.text("style.title"))
+    p.keys("left","down","right","down","right","down","right","down","right","a","a")
+    after = p.gb.screen.image.crop(cabinet)
+    assert before.crop((0,0,16,12)).tobytes() == after.crop((0,0,16,12)).tobytes()
+    assert before.crop((0,12,16,16)).tobytes() != after.crop((0,12,16,16)).tobytes()
+    p.cx,p.cy,p.brush = 4,5,0
+    p.paint(".",5,5)
+    p.paint("#",4,6)
+    p.keys("right")
+    styled = p.gb.screen.image.crop((64,80,96,112)).tobytes()
+    battery = BytesIO()
+    p.gb.stop(ram_file=battery)
+    assert battery.getvalue()[256:256+len(record)] == record
+    battery.seek(0)
+    p = Editor(rom,save=battery)
+    p.boot()
+    p.keys("a","down","a","a","right","down")
+    assert p.gb.screen.image.crop(cabinet).tobytes() == after.tobytes()
+    assert p.gb.screen.image.crop((64,80,96,112)).tobytes() == styled
+    p.gb.stop(False)
+    print("A v1 published kitchen migrates with its stars, and its new cabinet and terrain survive a cold boot.")
+
+
 def test_empty_and_capacity(rom):
     p = Editor(rom)
     p.boot()
@@ -365,4 +408,5 @@ if __name__=="__main__":
     test_soup_animation(rom)
     test_grill_animation(rom)
     test_workshop(rom)
+    test_legacy_appearance(rom)
     test_empty_and_capacity(rom)

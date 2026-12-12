@@ -8,7 +8,7 @@ export function usesRestaurantPlan(place, stage, rules) {
 }
 
 export function levelWallSkin(place, stage, rules) {
-    return stage.wallSkin ?? (usesRestaurantPlan(place, stage, rules) ? "original" : place.theme);
+    return stage.wallSkin ?? place.theme;
 }
 
 export const isWorktop = code => code >= "A" && code <= "Z";
@@ -31,6 +31,25 @@ function checkWallSkins(place, stage, rules) {
     for (const [index, skin] of Object.entries(stage.wallSkins)) {
         if (!/^(0|[1-9]\d?)$/.test(index) || cells[Number(index)] !== "#" || !known(skin))
             throw new Error(`Invalid wall skin at cell ${index}.`);
+    }
+}
+
+function checkAppearance(place, stage, rules) {
+    for (const field of ["cabinetSkin", "floorSkin"]) {
+        if (field in stage && (typeof stage[field] !== "string" || !Object.hasOwn(rules.themes, stage[field])))
+            throw new Error("Unknown level " + field + ".");
+    }
+    const cells = rowsFor(place, stage, rules).join("");
+    for (const [field, targets] of [["wallVariations", "#"], ["floorVariations", ".@"]]) {
+        if (!(field in stage)) continue;
+        const values = stage[field];
+        if (!values || typeof values !== "object" || Array.isArray(values))
+            throw new Error("Expected " + field + " keyed by cell number.");
+        for (const [cell, detail] of Object.entries(values)) {
+            if (!/^(0|[1-9]\d?)$/.test(cell) || !targets.includes(cells[cell]) ||
+                typeof detail !== "string" || !Object.hasOwn(rules[field], detail))
+                throw new Error("Invalid " + field + " at cell " + cell + ".");
+        }
     }
 }
 
@@ -72,6 +91,7 @@ export function checkStructure(story, rules) {
                 stage.layout.some(row => typeof row !== "string" || row.length !== 10 ||
                     [...row].some(c => !Object.hasOwn(rules.tiles, c))))) throw new Error("Invalid 10 × 7 kitchen layout.");
             checkWallSkins(place, stage, rules);
+            checkAppearance(place, stage, rules);
         }
     }
 }
@@ -108,11 +128,23 @@ export function issuesFor(place, stage, rules) {
     return issues;
 }
 
-export function paintCell(place, stage, rules, index, brush, skin = null) {
+function setCellValue(stage, key, index, value) {
+    if ((stage[key]?.[index] ?? null) === value) return false;
+    if (value !== null) {
+        stage[key] ??= {};
+        stage[key][index] = value;
+    } else {
+        delete stage[key][index];
+        if (!Object.keys(stage[key]).length) delete stage[key];
+    }
+    return true;
+}
+
+export function paintCell(place, stage, rules, index, brush, skin = null, variation = null) {
     const cells = [...rowsFor(place, stage, rules).join("")];
-    const sameTile = cells[index] === brush;
-    if (sameTile && brush !== "#") return false;
-    if (!sameTile) {
+    const previous = cells[index];
+    const changedTile = previous !== brush;
+    if (changedTile) {
         if (rules.unique.includes(brush)) {
             const old = cells.indexOf(brush);
             if (old >= 0) cells[old] = ".";
@@ -122,15 +154,11 @@ export function paintCell(place, stage, rules, index, brush, skin = null) {
         if (cells.join("") === plan.join("")) delete stage.layout;
         else stage.layout = cells.join("").match(/.{10}/g);
     }
+    const wall = brush === "#";
     const defaultSkin = levelWallSkin(place, stage, rules);
-    const nextSkin = skin ?? defaultSkin;
-    if (sameTile && (stage.wallSkins?.[index] ?? defaultSkin) === nextSkin) return false;
-    if (brush === "#" && nextSkin !== defaultSkin) {
-        stage.wallSkins ??= {};
-        stage.wallSkins[index] = nextSkin;
-    } else if (stage.wallSkins) {
-        delete stage.wallSkins[index];
-        if (!Object.keys(stage.wallSkins).length) delete stage.wallSkins;
-    }
-    return true;
+    const changedSkin = setCellValue(stage, "wallSkins", index, wall && skin !== defaultSkin ? skin : null);
+    const changedWall = setCellValue(stage, "wallVariations", index, wall ? variation : null);
+    // Moving the start marker preserves the floor finish under both chef positions.
+    const changedFloor = brush !== "@" && setCellValue(stage, "floorVariations", index, brush === "." ? variation : null);
+    return changedTile || changedSkin || changedWall || changedFloor;
 }

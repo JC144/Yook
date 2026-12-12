@@ -37,6 +37,9 @@ const key = "yook.story-editor.v1";
 let rules, art, catalog, story;
 let r = 0, l = 0, group = "Kitchen", brush = ".", focusCell = 0;
 let wallBrush = null;
+const detailBrush = {"#": null, ".": null};
+const cabinetSkin = () => stage().cabinetSkin ?? place().theme;
+const floorSkin = () => stage().floorSkin ?? place().theme;
 const undo = [], redo = [];
 const place = () => story.restaurants[r];
 const stage = () => place().levels[l];
@@ -118,19 +121,19 @@ function renderBoard() {
     Array.from($("board").children).forEach((node, i) => {
         const code = rows[Math.floor(i/10)][i%10];
         const skin = code === "#" ? (stage().wallSkins?.[i] ?? defaultSkin) : "original";
-        const base = native ? art.boards[place().theme][i] : art.tiles[code === "@" ? "." : code];
-        let url = base;
-        if (code === "#" && (!native || skin !== "original")) url = art.walls[skin][neighborMask(rows,i)];
-        if (isWorktop(code)) {
-            const mask = neighborMask(rows, i);
-            if (mask || code === "R") url = art.worktops[code][mask];
-        }
+        let url;
+        const detail = code === "#" ? stage().wallVariations?.[i] : stage().floorVariations?.[i];
+        if (isWorktop(code)) url = art.station(code, neighborMask(rows,i), cabinetSkin());
+        else if (code !== "#") url = art.floor(floorSkin(), detail);
+        else if (native && skin === "original" && !detail) url = art.boards[place().theme][i];
+        else url = art.wall(skin,neighborMask(rows,i),detail);
         node.style.setProperty("--tile", `url("${url}")`);
         node.replaceChildren();
         if (code === "@") node.append(image(art.chef));
         const position = String.fromCharCode(65 + i%10) + (1 + Math.floor(i/10));
         node.title = `${position} · ${rules.tiles[code]}`;
         if (skin !== "original") node.title += " · " + themeName(skin);
+        if (detail) node.title += " · " + (rules.wallVariations[detail] ?? rules.floorVariations[detail]);
         node.setAttribute("aria-label", node.title);
         node.tabIndex = focusCell === i ? 0 : -1;
     });
@@ -140,7 +143,15 @@ function selectedWallSkin() { return wallBrush ?? levelWallSkin(place(), stage()
 
 function renderPalette() {
     const skin = selectedWallSkin();
-    const original = usesRestaurantPlan(place(), stage(), rules) ? art.boards[place().theme][0] : art.tiles["#"];
+    const original = usesRestaurantPlan(place(), stage(), rules) && !detailBrush["#"] ?
+        art.boards[place().theme][0] : art.wall("original",0,detailBrush["#"]);
+    const field = brush === "#" ? "wallVariations" : "floorVariations";
+    $("detail-options").hidden = group !== "Kitchen" || !(brush in detailBrush);
+    if (!$("detail-options").hidden) {
+        $("detail-brush").replaceChildren(option("", "Plain"),
+            ...Object.entries(rules[field]).map(([value,label]) => option(value,label)));
+        $("detail-brush").value = detailBrush[brush] ?? "";
+    }
     $("brush-label").textContent = brush === "#" && skin !== "original" ? themeName(skin) + " wall" : rules.tiles[brush];
     $("wall-options").hidden = brush !== "#" || group !== "Kitchen";
     if (!$("wall-options").hidden) {
@@ -152,7 +163,7 @@ function renderPalette() {
                 $("wall-swatches").querySelector('[aria-pressed="true"]').focus();
             });
             swatch.setAttribute("aria-pressed", String(value === skin));
-            swatch.append(image(value === "original" ? original : art.walls[value][0]), make("span", "", name));
+            swatch.append(image(value === "original" ? original : art.wall(value,0,detailBrush["#"])), make("span", "", name));
             return swatch;
         }));
         $("all-walls").disabled = skin === levelWallSkin(place(), stage(), rules) && !stage().wallSkins;
@@ -174,8 +185,8 @@ function renderPalette() {
             item.setAttribute("aria-controls", "wall-options");
             item.setAttribute("aria-expanded", String(brush === "#"));
         }
-        const preview = code === "#" ? (skin === "original" ? original : art.walls[skin][0])
-            : isWorktop(code) ? art.worktops[code][0] : art.tiles[code];
+        const preview = code === "#" ? (skin === "original" ? original : art.wall(skin,0,detailBrush["#"]))
+            : isWorktop(code) ? art.station(code,0,cabinetSkin()) : art.floor(floorSkin(),detailBrush["."]);
         item.append(image(code === "@" ? art.chef : preview), make("span", "", rules.tiles[code]));
         return item;
     }));
@@ -215,6 +226,13 @@ function render() {
     $("level-name").textContent = levelName(stage(), l);
     $("level-position").textContent = `Level ${l+1} of ${place().levels.length}`;
     for (const field of ["seconds","threeStars","twoStars"]) $(field).value = stage()[field] ?? "";
+    for (const field of ["cabinetSkin","wallSkin","floorSkin"]) {
+        const control = $(field);
+        control.replaceChildren(option("", "Restaurant default · " + themeName(place().theme)),
+            ...Object.keys(rules.themes).map(theme => option(theme, themeName(theme))));
+        if (field === "wallSkin") control.add(option("original","Original scenery"));
+        control.value = stage()[field] ?? "";
+    }
     renderBoard();
     renderPalette();
     renderTickets();
@@ -224,7 +242,7 @@ function render() {
 
 let stroke;
 function draw(i) {
-    if (!paintCell(place(), stage(), rules, i, brush, wallBrush)) return;
+    if (!paintCell(place(), stage(), rules, i, brush, wallBrush, detailBrush[brush] ?? null)) return;
     renderBoard();
     renderIssues();
 }
@@ -245,7 +263,7 @@ function initBoard() {
         const cell = make("button", "cell");
         cell.dataset.cell = i;
         cell.onfocus = () => { board.children[focusCell].tabIndex = -1; focusCell = i; cell.tabIndex = 0; };
-        cell.onclick = e => { if (!e.detail) change(() => paintCell(place(), stage(), rules, i, brush, wallBrush)); };
+        cell.onclick = e => { if (!e.detail) change(() => paintCell(place(), stage(), rules, i, brush, wallBrush, detailBrush[brush] ?? null)); };
         board.append(cell);
     }
     board.onpointerdown = e => {
@@ -465,9 +483,16 @@ async function start() {
     $("edit-level").onclick = () => details("level");
     $("cancel").onclick = $("dialog-close").onclick = () => $("dialog").close();
     $("add-ticket").onclick = () => ticketDialog();
+    $("detail-brush").onchange = e => { detailBrush[brush] = e.target.value || null; renderPalette(); };
+    for (const field of ["cabinetSkin","wallSkin","floorSkin"]) {
+        $(field).onchange = e => change(() => {
+            if (e.target.value) stage()[field] = e.target.value;
+            else delete stage()[field];
+            if (field === "wallSkin") wallBrush = null;
+        });
+    }
     $("all-walls").onclick = () => change(() => {
-        if (wallBrush === "original" && usesRestaurantPlan(place(), stage(), rules)) delete stage().wallSkin;
-        else if (wallBrush !== null) stage().wallSkin = wallBrush;
+        if (wallBrush !== null) stage().wallSkin = wallBrush;
         delete stage().wallSkins;
         wallBrush = null;
     });

@@ -923,3 +923,9 @@ dialog::backdrop {
     padding: 15px 12px;
   }
 }
+
+.skin-fields, .skin-fields > div { display: grid; gap: .45rem; }
+.skin-fields > div + div { margin-top: .35rem; }
+.skin-fields select, .detail-brush select { font: inherit; padding: .3rem; }
+.detail-brush { display: flex; align-items: center; gap: .65rem; margin: .75rem 1rem; }
+.detail-brush[hidden] { display: none; }

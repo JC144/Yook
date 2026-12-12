@@ -61,6 +61,36 @@ def skinned_layout(stage, rows, rules, inherited_skin):
                    for i, tile in enumerate(cells))
 
 
+def theme_names(rules):
+    # The cartridge also saves these style indices. The wall catalogue has
+    # stable, one-based IDs independent of JSON object ordering.
+    return sorted(rules["themes"], key=lambda name: int(rules["wallSkins"][name]))
+
+
+def appearance(stage, rows, rules, theme):
+    themes = theme_names(rules)
+    styles = []
+    for field in ("cabinetSkin", "floorSkin"):
+        name = stage.get(field, theme)
+        if name not in themes:
+            raise ValueError(f"unknown {field}")
+        styles.append(themes.index(name))
+    details = [0] * ((len("".join(rows))+3)//4)
+    cells = "".join(rows)
+    for field, targets in (("wallVariations", "#"), ("floorVariations", ".@")):
+        values = stage.get(field, {})
+        if not isinstance(values, dict):
+            raise ValueError(f"invalid {field}")
+        allowed = {str(i) for i, tile in enumerate(cells) if tile in targets}
+        names = list(rules[field])
+        for cell, value in values.items():
+            if cell not in allowed or value not in names:
+                raise ValueError(f"invalid {field} at cell {cell}")
+            index = int(cell)
+            details[index//4] |= (names.index(value) + 1) << (2*(index%4))
+    return styles[0], styles[1], tuple(details)
+
+
 def compile_story(story, rules, catalog, lang):
     if not isinstance(story, dict) or type(story.get("version")) is not int or story["version"] != 1:
         raise ValueError("expected Story format version 1")
@@ -68,6 +98,7 @@ def compile_story(story, rules, catalog, lang):
     if not isinstance(places, list) or not places:
         raise ValueError("the campaign needs a restaurant")
     restaurants, levels, layouts, slots = [], [], {}, set()
+    decorations = {}
     for index, place in enumerate(places, 1):
         where = f"Restaurant {index}"
         try:
@@ -103,10 +134,12 @@ def compile_story(story, rules, catalog, lang):
                 rows = stage.get("layout", plan)
                 check_layout(rows, orders, rules)
                 native = rows == plan
-                cells = skinned_layout(stage, rows, rules, "original" if native else place["theme"])
+                cells = skinned_layout(stage, rows, rules, place["theme"])
                 layout = layouts.setdefault(cells, f"story_plan_{len(layouts)}")
                 scene = theme["scene"] if native else "CUSTOM_KITCHEN"
-                levels.append(f"    {{{slot}, {scene}, {c_literal(title)}, {layout}, "
+                cabinet, floor, details = appearance(stage, rows, rules, place["theme"])
+                decor = decorations.setdefault(details, f"story_details_{len(decorations)}") if any(details) else "0"
+                levels.append(f"    {{{slot}, {scene}, {cabinet}, {floor}, {decor}, {c_literal(title)}, {layout}, "
                               f"{{{seconds}, {three}, {two}, {len(orders)}, {{{', '.join(orders)}}}}}}}")
         except (ValueError, KeyError, TypeError) as error:
             raise ValueError(f"{where}: {error}") from error
@@ -115,9 +148,11 @@ def compile_story(story, rules, catalog, lang):
         f"#define STORY_RESTAURANTS {len(restaurants)}", f"#define STORY_LEVELS {len(levels)}",
         f"#define STORY_SAVE_BYTES {rules['maxLevels'] // 4}", "#ifdef STORY_TABLES",
         *(f"static const char {label}[] = {c_literal(rows)};" for rows, label in layouts.items()),
+        *(f"static const UBYTE {label}[] = {{" + ",".join(map(str, data)) + "};"
+          for data, label in decorations.items()),
         "static const struct { UBYTE first, count, icon; const char *name, *finish; } story_places[] = {",
         ",\n".join(restaurants), "};",
-        "static const struct { UBYTE slot, scene; const char *name, *layout; service_level_t service; } story_levels[] = {",
+        "static const struct { UBYTE slot, scene, cabinet, floor; const UBYTE *details; const char *name, *layout; service_level_t service; } story_levels[] = {",
         ",\n".join(levels), "};", "#endif", ""
     ])
 
@@ -127,12 +162,11 @@ def generate(catalog, lang, path=EDITOR / "story.json"):
     header = compile_story(read(path), rules, catalog, lang)
     include = ROOT / "plugins/phare/engine/include"
     (include / "story_data.h").write_text(header, encoding="ascii")
-    # Native scenes use M and D for the grill and mixer in their art strips.
     lines = ["// Generated from story-editor/kitchens.json.", "#ifndef YOOK_KITCHEN_LAYOUTS_H",
              "#define YOOK_KITCHEN_LAYOUTS_H", ""]
     for key, rows in rules["plans"].items():
         lines += [f"static const char {key}_layout[] =",
-                  *(f'    "{row.replace("R", "M").replace("V", "D")}"' for row in rows)]
+                  *(f'    "{row}"' for row in rows)]
         lines[-1] += ";"
     (include / "kitchen_layouts.h").write_text("\n".join([*lines, "#endif", ""]), encoding="ascii")
 

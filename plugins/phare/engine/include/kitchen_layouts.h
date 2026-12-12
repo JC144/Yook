@@ -5,7 +5,7 @@
 static const char fast_food_layout[] =
     "##T#D#L###"
     "K........#"
-    "M........G"
+    "R........G"
     "#...IJ...#"
     "U........X"
     "N...@....S"
@@ -13,7 +13,7 @@ static const char fast_food_layout[] =
 static const char food_truck_layout[] =
     "##########"
     "##########"
-    "#P##D##W##"
+    "#P##V##W##"
     "#...@....G"
     "#H#I#F#JX#"
     "##########"
