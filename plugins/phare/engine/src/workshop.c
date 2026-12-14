@@ -8,6 +8,7 @@
 #include "kitchen_menu.h"
 #include "menu_card.h"
 #include "worktop.h"
+#include "drawer_map.h"
 
 enum screen {
     LIBRARY, ACTIONS, TEMPLATE, DESK, PLAN, PALETTE, RECIPES, REQUIREMENTS,
@@ -128,7 +129,6 @@ static void library_card(void) {
 
 static void cursor_mark(void) {
     kitchen_blit(9,22,(cursor%10)*2,(cursor/10)*2+1,1,1);
-    draw_board_drawer(cursor);
 }
 static void plan_bar(void) {
     UBYTE space = menu_glyph(' ');
@@ -193,6 +193,7 @@ void workshop_draw(void) BANKED {
             for (UBYTE i=0; i<CELL_COUNT; i++) draw_plan_cell(i);
             cursor_mark();
             plan_bar();
+            kitchen_drawer_display(TRUE);
             break;
         case PALETTE: {
             middle(0,TXT_EDITOR_PALETTE);

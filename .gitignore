@@ -12,4 +12,8 @@
 !/.tools/story_editor.py
 !/.tools/wall_art.py
 !/.tools/full_worktops.py
+!/.tools/kitchen_asset_board.py
+!/.tools/fixture_art.py
+!/.tools/fixture_editor.py
 /build
+/.vscode

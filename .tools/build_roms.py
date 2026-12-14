@@ -31,11 +31,12 @@ def copy_sources(project, story):
     editor = project / "story-editor"
     editor.mkdir()
     shutil.copy2(ROOT / "story-editor/kitchens.json", editor)
+    shutil.copy2(ROOT / "story-editor/fixture-overrides.json", editor)
     shutil.copy2(story, editor / "story.json")
     scripts = project / ".tools"
     scripts.mkdir()
     for name in ("localization.py", "draw_art.py", "menu_art.py", "restaurant_art.py", "story_campaign.py",
-                 "wall_art.py", "full_worktops.py", "kitchen_asset_board.py"):
+                 "wall_art.py", "full_worktops.py", "kitchen_asset_board.py", "fixture_art.py"):
         shutil.copy2(ROOT / ".tools" / name, scripts)
 
 

@@ -41,6 +41,20 @@ python .tools/build_roms.py --story "chemin/vers/story.json"
 
 Pour en faire la campagne du projet, copiez l’export à la place de [story-editor/story.json](story-editor/story.json). La compilation habituelle l’utilise automatiquement. Pour exporter depuis GB Studio, exécutez d’abord `python .tools/story_campaign.py` pour actualiser les tables françaises. Le format version 1 suit l’ordre des restaurants et des niveaux dans le JSON. Chaque niveau possède un emplacement de médaille stable (`slot`, de 0 à 63), sa durée, ses deux seuils et sa file de plats. Le champ facultatif `layout` contient sept lignes de dix caractères. Le plan du thème s’applique en son absence. Les codes des cases et les recettes figurent dans [kitchens.json](story-editor/kitchens.json). Pour jouer en duo, compilez les deux cartouches avec la même campagne.
 
+## Éditeur de sprites Game Boy Color
+
+Depuis la racine du dépôt, lancez l’éditeur avec Python et Pillow. Le lien **Sprite editor** dans l’éditeur Histoire ouvre le même outil.
+
+```powershell
+python .tools/story_editor.py --sprites
+```
+
+Choisissez un équipement ou une réserve dans **Sprite library**, puis une image dans **Frames**. **With drawer** modifie les 16 × 12 pixels au-dessus du tiroir. **Overhead** modifie la vue de 16 × 16 pixels utilisée lorsqu’une case solide se trouve juste en dessous. **In-game preview** montre le résultat avec la finition et les raccords du meuble.
+
+Cliquez ou glissez avec **Pencil** pour peindre, utilisez **Fill** pour remplir une zone et **Picker** pour prélever une teinte. Les touches **1–4** sélectionnent une teinte. **Ctrl+Z** annule un trait. **Restore drawing** rétablit le dessin d’origine pour la vue et l’image sélectionnées.
+
+**Save to project** enregistre toutes les retouches dans [fixture-overrides.json](story-editor/fixture-overrides.json). Pour les jouer en français et en anglais, lancez `python .tools/build_roms.py`. Pour actualiser les images de l’éditeur Histoire et les ressources du projet GB Studio, lancez `python .tools/draw_art.py --graphics-only`, puis rechargez l’éditeur.
+
 ## Éditeur de niveaux sur cartouche
 
 Depuis **HISTOIRE** dans le menu principal, appuyez deux fois sur **→**, puis sur **A** pour ouvrir **ÉDITEUR**. La bibliothèque offre **huit emplacements**. Avec **← / →**, choisissez une création ou **Nouvelle cuisine**. Commencez sur un plan vide ou reprenez la disposition du Phare, du Fast-food ou du Food Truck. Chaque modification est sauvegardée sur la cartouche.

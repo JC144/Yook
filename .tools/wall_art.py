@@ -184,8 +184,7 @@ def pattern_id(tile, patterns):
     return patterns.setdefault(data, len(patterns))
 
 
-# CGB slot 6 mixes the lower four rows of the object with the cabinet.
-# Its ink, metal and paper are fixed. Only the cabinet paint changes by level.
+# Slot 6 supplies the four drawer rows. Only its paint changes by level.
 CABINET_SLOT = 6
 CABINET_MARKER = 8  # Build-time distinction from the old blue artwork in slot 6.
 
@@ -195,10 +194,8 @@ def kitchen_palette(index):
 
 
 def cabinet_palette_y(code, stage):
-    if code == "D":
-        return FRONT_Y  # The drawer is composited separately on the cartridge.
     # The bare salad counter and empty plate use the drawer's neutral shades throughout.
-    return 0 if code == "S" and stage < 2 else 8
+    return 0 if code == "S" and stage < 2 else FRONT_Y
 
 
 def cabinet_colors(palettes, theme_palette):
@@ -247,8 +244,7 @@ def symbol(code, stage, source, footprints):
         d = ImageDraw.Draw(image)
         d.ellipse((1,1,14,10), fill=3, outline=0)
         d.arc((3,2,12,8), 0, 170, fill=1)
-    # No cabinet pigment in the symbol. This keeps the food and its silhouette
-    # identical across themes even where they share the lower hardware tile.
+    # Only the deliberately neutral salad guide shares the drawer palette.
     start = cabinet_palette_y(code, stage)
     if start < FRONT_Y:
         neutral = image.crop((0,start,16,FRONT_Y)).point([0,1,1,3]+[0]*252)
@@ -271,10 +267,9 @@ def worktop_tile(compact, full, mask):
     return tile
 
 
-def bake_stations(canvas, rows, tools):
-    footprints = fixture_footprints()
-    art = {code: (symbol(code,0,tile,footprints),full_worktop(code,0,tile),kitchen_palette(palette))
-           for code,tile,palette in tools if code.isalpha()}
+def bake_stations(canvas, rows, frames):
+    art = {code: (compact, full, kitchen_palette(palette))
+           for code, stage, compact, full, palette in frames if stage == 0}
     for y,row in enumerate(rows):
         for x,code in enumerate(row):
             if code not in art:
@@ -288,17 +283,12 @@ def bake_stations(canvas, rows, tools):
                 canvas.tint(px,py+start,16,16-start,CABINET_MARKER)
 
 
-def write_worktop_assets(root, tools, palettes):
-    import json
-    from kitchen_asset_board import draw_asset_board
+def fixture_drawings(tools):
     from restaurant_art import appliance, burger_post, charcoal_grill, food, mixing, salad_post, stocked_shelf
     from draw_art import fixture, object_art
-    rules = json.loads((root / "story-editor/kitchens.json").read_text())
     foods = [(object_art("soup"), 3), (object_art("salad"), 4), (food("burger"), 5),
              (food("side"), 4), (food("panini"), 5), (food("waffle"), 5)]
     shelves = [(stocked_shelf(item), color) for item, color in foods]
-    frames = []
-    offsets = {}
     footprints = fixture_footprints()
     for code, idle, pal in tools:
         if not code.isalpha():
@@ -322,18 +312,24 @@ def write_worktop_assets(root, tools, palettes):
             states += [(salad_post(i), 4) for i in (3, 4)]
         elif code in "IJ":
             states += shelves
-        offsets[code] = [len(frames), len(states)]
-        frames.extend((code, i, art, color) for i, (art, color) in enumerate(states))
+        for stage, (art, color) in enumerate(states):
+            yield code, stage, symbol(code, stage, art, footprints), full_worktop(code, stage, art), color
 
+
+def write_worktop_assets(root, frames, palettes):
+    import json
+    from kitchen_asset_board import draw_asset_board
+    rules = json.loads((root / "story-editor/kitchens.json").read_text())
+    offsets = {}
+    for row, (code, stage, *_art) in enumerate(frames):
+        offsets.setdefault(code, [row, 0])[1] += 1
     themes = theme_names(rules)
     sheet = Image.new("RGB", (256, 16 * (len(frames) + len(themes))))
     # Each perspective has its own 16 KiB cartridge bank. Only the two
     # horizontal joins vary within a perspective, in E/W mask order.
     banks = {south: ({}, []) for south in (0, SOUTH)}
     neutral = cabinet_colors(palettes,rules["cabinetPalettes"][themes[0]])
-    for row,(code,stage,art,palette) in enumerate(frames):
-        compact = symbol(code,stage,art,footprints)
-        full = full_worktop(code,stage,art)
+    for row,(code,stage,compact,full,palette) in enumerate(frames):
         for south, (patterns, parts) in banks.items():
             lookup = []
             for sides in (0, EAST, WEST, EAST | WEST):
@@ -371,26 +367,16 @@ def write_worktop_assets(root, tools, palettes):
             write_json(root / f"project/palettes/cabinet_{theme}.gbsres",
                        dict(_resourceType="palette",id=ident("cabinet/"+theme),
                             name="Cabinet / "+theme.replace("_"," ").title(),colors=colors[::-1]))
-    # A sprite palette has three opaque colors. Draw the handle highlight on
-    # its own transparent layer. The right half mirrors the left on hardware.
-    drawer_sprites = []
-    for front in (cabinet_base(0), cabinet_base(WEST),
-                  cabinet_base(0).point(lambda shade: 2 if shade == 3 else 3)):
-        sprite = Image.new("L", (8, 16), 3)
-        sprite.paste(front.crop((0, 0, 8, 4)), (0, 0))
-        drawer_sprites.append(gb_tile_bytes(sprite.crop((0,0,8,8))) +
-                              gb_tile_bytes(sprite.crop((0,8,8,16))))
     (root / "plugins/phare/engine/include/kitchen_palettes.h").write_text(
         "// Generated by .tools/wall_art.py.\nstatic const palette_color_t kitchen_palettes[] = {" +
         ",".join(rgb(colors) for _,colors in palettes) + "};\n" +
         "static const palette_color_t cabinet_colors[][4] = {\n" +
-        "".join("    {" + rgb(colors) + "},\n" for colors in selected) + "};\n" +
-        "static const UBYTE board_drawer_pixels[][32] = {\n" + "\n".join(c_rows(drawer_sprites)) + "\n};\n")
+        "".join("    {" + rgb(colors) + "},\n" for colors in selected) + "};\n")
     for south, (patterns, parts) in banks.items():
         header = ["// Generated by .tools/wall_art.py."]
         if not south:
             header += ["static const UBYTE idle_frame[] = {" + ",".join(str(offsets.get(chr(c), [0])[0]) for c in range(65,91)) + "};",
-                       "static const UBYTE symbol_palette[] = {" + ",".join(str(kitchen_palette(f[3])) for f in frames) + "};"]
+                       "static const UBYTE symbol_palette[] = {" + ",".join(str(kitchen_palette(f[4])) for f in frames) + "};"]
         header += ["static const UBYTE patterns[][16] = {", *c_rows(patterns), "};",
                    "static const UWORD fixture_parts[][16] = {", *c_rows(parts), "};"]
         name = "full_worktop_tiles.h" if south else "worktop_tiles.h"

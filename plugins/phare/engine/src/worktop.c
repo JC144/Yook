@@ -1,8 +1,7 @@
 #pragma bank 255
 #include <string.h>
-#include "actor.h"
 #include "design_rules.h"
-#include "linked_list.h"
+#include "drawer_map.h"
 #include "worktop.h"
 #include "bankdata.h"
 #include "data_manager.h"
@@ -22,60 +21,6 @@
 static far_ptr_t sources[2];
 static UBYTE gaps[2], full_screen;
 
-// The board and its drawer meet halfway through a background tile. Keep the
-// board in its own palette and lay just the four drawer rows over it.
-#define DRAWER_PALETTE 6u
-#define HANDLE_PALETTE 7u
-// Slots 0 and 1 belong to the two chefs. Kitchens have no NPCs.
-#define board_drawer actors[2]
-static UBYTE previous_sprite_count;
-static const metasprite_t drawer_parts[] = {
-    {0,0,0,DRAWER_PALETTE}, {0,0,4,HANDLE_PALETTE},
-    {0,8,2,DRAWER_PALETTE | S_FLIPX}, {0,0,4,HANDLE_PALETTE | S_FLIPX},
-    {metasprite_end}
-};
-static metasprite_t * const drawer_frames[] = {(metasprite_t *)drawer_parts, (metasprite_t *)&drawer_parts[2]};
-static const spritesheet_t drawer_sheet = {.n_metasprites=2, .metasprites=drawer_frames};
-
-static void remove_board_drawer(void) {
-    for (actor_t *actor = actors_active_head; actor; actor = actor->next) {
-        if (actor == &board_drawer) {
-            DL_REMOVE_ITEM(actors_active_head,actor);
-            allocated_sprite_tiles = previous_sprite_count;
-            break;
-        }
-    }
-    board_drawer.flags = 0;
-}
-
-void draw_board_drawer(UBYTE cursor_cell) BANKED {
-    UBYTE cell = design_find('D');
-    UBYTE mask = cell == NO_CELL ? 4u : kitchen_neighbors(cell);
-    if (mask & 4u) {
-        board_drawer.flags |= ACTOR_FLAG_HIDDEN;
-        return;
-    }
-    if (!(board_drawer.flags & ACTOR_FLAG_ACTIVE)) {
-        previous_sprite_count = allocated_sprite_tiles;
-        board_drawer.base_tile = (allocated_sprite_tiles + 1u) & 0xfeu;
-        allocated_sprite_tiles = board_drawer.base_tile + sizeof(board_drawer_pixels)/16;
-        set_sprite_data(board_drawer.base_tile+4,2,board_drawer_pixels[2]);
-        memcpy(&SprPalette[DRAWER_PALETTE],cabinet_colors[design.cabinet],sizeof(SprPalette[0]));
-        SprPalette[HANDLE_PALETTE].c1 = SprPalette[DRAWER_PALETTE].c0;
-        set_sprite_palette(DRAWER_PALETTE,2,&SprPalette[DRAWER_PALETTE].c0);
-        board_drawer.sprite.bank = CURRENT_BANK;
-        board_drawer.sprite.ptr = (void *)&drawer_sheet;
-        board_drawer.anim_tick = 255;
-        DL_PUSH_HEAD(actors_active_head,&board_drawer);
-    }
-    board_drawer.flags = ACTOR_FLAG_ACTIVE | ACTOR_FLAG_PINNED;
-    board_drawer.pos.x = PX_TO_SUBPX((cell%10)*16+8);
-    board_drawer.pos.y = PX_TO_SUBPX((cell/10)*16+12+16);
-    set_sprite_data(board_drawer.base_tile,2,board_drawer_pixels[(mask & 8u) != 0]);
-    set_sprite_data(board_drawer.base_tile+2,2,board_drawer_pixels[(mask & 2u) != 0]);
-    // The plan cursor replaces the lower-left tile of the selected cell.
-    board_drawer.frame = cursor_cell == cell;
-}
 
 static void read_tilesets(void) {
     far_ptr_t background;
@@ -92,7 +37,6 @@ static void read_tilesets(void) {
 }
 
 void worktop_open_plan(void) BANKED {
-    remove_board_drawer();
     read_tilesets();
     full_screen = PLAN_BACKGROUND;
     terrain_cache_init(FALSE);
@@ -112,7 +56,7 @@ void worktop_open_plan(void) BANKED {
 // GB Studio uses this routine to restore both chunks of a scene's tileset.
 void load_bkg_tileset(const tileset_t *tiles, UBYTE bank) BANKED;
 void worktop_close_plan(void) BANKED {
-    remove_board_drawer();
+    kitchen_drawer_display(FALSE);
     for (UBYTE i = 0; i != 2; i++) {
         VBK_REG = i;
         load_bkg_tileset(sources[i].ptr, sources[i].bank);
@@ -123,7 +67,6 @@ void worktop_close_plan(void) BANKED {
 }
 
 void worktop_init(void) BANKED {
-    remove_board_drawer();
     read_tilesets();
     full_screen = FULL_BACKGROUND;
     // The scene fades in after setup. Its saved palette drives the fade.
@@ -157,12 +100,20 @@ static void blit(UBYTE sx, UBYTE sy, UBYTE dx, UBYTE dy, UBYTE w, UBYTE h, UBYTE
             }
             VBK_REG = 1;
             if (window_slot) set_win_tiles(dx+col,dy,n,1,attrs);
-            else set_bkg_tiles(dx+col,dy,n,1,attrs);
+            else {
+                set_bkg_tiles(dx+col,dy,n,1,attrs);
+                if (dy < KITCHEN_TILE_ROWS && (dy & 1u))
+                    set_bkg_tiles(dx+col,dy+DRAWER_MAP_OFFSET,n,1,attrs);
+            }
             VBK_REG = 0;
             if (window_slot) {
                 set_win_tiles(dx+col,dy,n,1,ids);
                 window_slot += n;
-            } else set_bkg_tiles(dx+col,dy,n,1,ids);
+            } else {
+                set_bkg_tiles(dx+col,dy,n,1,ids);
+                if (dy < KITCHEN_TILE_ROWS && (dy & 1u))
+                    set_bkg_tiles(dx+col,dy+DRAWER_MAP_OFFSET,n,1,ids);
+            }
             col += n;
         }
         offset += image_tile_width;

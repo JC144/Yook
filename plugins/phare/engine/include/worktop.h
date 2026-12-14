@@ -12,7 +12,6 @@ enum worktop_mode { SHARED_BACKGROUND, FULL_BACKGROUND, PLAN_BACKGROUND };
 void worktop_init(void) BANKED;
 void worktop_open_plan(void) BANKED;
 void worktop_close_plan(void) BANKED;
-void draw_board_drawer(UBYTE cursor_cell) BANKED;
 void terrain_cache_init(UBYTE service) BANKED;
 UBYTE draw_floor_run(UBYTE cell) BANKED;
 void draw_terrain(UBYTE cell, UBYTE style, UBYTE floor) BANKED;

@@ -10,9 +10,9 @@ from PIL import Image, ImageChops
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".tools"))
 from build_roms import ROOT, build, compiler, copy_sources
 from check_service import Pad
-from restaurant_art import PALETTES, workshop_tools
+from restaurant_art import PALETTES
 from story_campaign import EDITOR, read
-from wall_art import CABINET_SLOT, cabinet_colors, kitchen_palette, neighbor_mask
+from wall_art import CABINET_SLOT, cabinet_colors, neighbor_mask
 
 
 CENTERS = [(1,1), (4,1), (7,1), (1,4), (4,4)]
@@ -99,12 +99,15 @@ def check_art(sheet):
     drawer = frames["drawers"]["lighthouse"] * 16
     idle.paste(sheet.crop((0, drawer, 16, drawer+4)), (0,12))
     burger, count = frames["frames"]["U"]
-    paper = sheet.getpixel((7, drawer + 1))
-    ink = sheet.getpixel((7, drawer + 3))
+    ink, _, _, paper = [tuple(bytes.fromhex(c)) for c in PALETTES[5][1]]
     for frame in range(burger, burger + count):
         # Only the tip of the knife interrupts the pale board just above the drawer.
         edge = [sheet.getpixel((x, frame*16 + frames["symbolHeight"] - 1)) for x in range(1, 15)]
         assert ink in edge and edge.count(paper) >= 10, ("burger knife", frame)
+    tomato = frames["frames"]["T"][0] * 16
+    red = tuple(bytes.fromhex(PALETTES[3][1][2]))
+    for mask in (0, 2, 8, 10):
+        assert all(sheet.getpixel((mask*16+8, tomato+dy)) == red for dy in (7, 8, 9))
     with Image.open(EDITOR / "kitchen-asset-board.png") as board:
         swatch = board.crop((571,397,667,493)).convert("RGB")
         assert swatch.tobytes() == idle.resize(swatch.size, Image.Resampling.NEAREST).tobytes()
@@ -128,7 +131,6 @@ def check_art(sheet):
 def check_cabinets(pad, sheet, rows, skin):
     frames = read(EDITOR / "fixture-frames.json")
     rules = read(EDITOR / "kitchens.json")
-    palettes = {code: p for code,_,p in workshop_tools()}
     memory = pad.gb.memory
     # Check the cabinet palette loaded into the CGB as well as the tile indices.
     index_reg = memory[0xff68]
@@ -140,44 +142,21 @@ def check_cabinets(pad, sheet, rows, skin):
         hi = memory[0xff69]
         assert lo + (hi<<8) == (r>>3) + ((g>>3)<<5) + ((b>>3)<<10), (skin,i,lo,hi)
     memory[0xff68] = index_reg
-    lcd = memory[0xff40]
-    tilemap = 0x9c00 if lcd & 8 else 0x9800
+    screen = pad.gb.screen.image.convert("RGB")
     for y, row in enumerate(rows):
         for x, code in enumerate(row):
             if not code.isalpha():
                 continue
             mask = neighbor_mask(rows, x, y)
-            if code == "D" and not mask & 4:
-                # The board is a background, with the cabinet front drawn over
-                # it. Check the visible composite in the CGB's RGB555 colors.
-                col = mask*16
-                top = frames["frames"][code][0]*16
-                drawer = frames["drawers"][skin]*16
-                expected = sheet.crop((col,top,col+16,top+16))
-                expected.paste(sheet.crop((col,drawer,col+16,drawer+4)),(0,12))
-                screen = pad.gb.screen.image.crop((16*x,16*y,16*x+16,16*y+16)).convert("RGB")
-                assert screen.tobytes() == expected.point(lambda c: c & 248).tobytes(), (code,skin,mask)
-                continue
-            for qx,qy in ((0,0),(1,0),(0,1),(1,1)):
-                has_drawer = not (mask & 4)
-                palette = CABINET_SLOT if has_drawer and (qy or code == "S") else kitchen_palette(palettes[code])
-                rgb = cabinet_colors(PALETTES, rules["cabinetPalettes"][skin]) if palette == CABINET_SLOT else PALETTES[palette][1]
-                colors = [tuple(bytes.fromhex(c)) for c in reversed(rgb)]
-                pos = tilemap + (y*2+qy)*32 + x*2+qx
-                tile, attr = memory[0,pos], memory[1,pos]
-                assert attr & 7 == palette, (code,x,y,qx,qy,attr,palette)
-                address = (0x8000 if lcd & 16 or tile >= 128 else 0x9000) + tile*16
-                data = memory[(attr >> 3) & 1,address:address+16]
-                for py in range(8):
-                    lo, hi = data[2*py:2*py+2]
-                    for px in range(8):
-                        bit = 7-px
-                        color = colors[((lo >> bit) & 1) + 2*((hi >> bit) & 1)]
-                        local_y = qy*8 + py
-                        atlas_y = (frames["frames"][code][0]*16 + local_y if not has_drawer or local_y < 12 else
-                                   frames["drawers"][skin]*16 + local_y - 12)
-                        pos = (mask*16+qx*8+px, atlas_y)
-                        assert color == sheet.getpixel(pos), (code,x,y,qx*8+px,qy*8+py)
+            left = mask * 16
+            top = frames["frames"][code][0] * 16
+            expected = sheet.crop((left, top, left+16, top+16))
+            if not mask & 4:
+                drawer = frames["drawers"][skin] * 16
+                expected.paste(sheet.crop((left, drawer, left+16, drawer+4)), (0, 12))
+            actual = screen.crop((16*x, 16*y, 16*x+16, 16*y+16))
+            diff = ImageChops.difference(actual, expected.point(lambda c: c & 248))
+            assert diff.getbbox() is None, (code, x, y, skin, mask, diff.getbbox())
 
 
 def check(rom, sheet, worktops, burger):

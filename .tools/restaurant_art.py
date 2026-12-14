@@ -237,8 +237,8 @@ def workshop_tools():
             yield code, im, pal
 
 
-def workshop_kitchen(base, tr, graphics_only):
-    write_worktop_assets(ROOT, workshop_tools(), PALETTES)
+def workshop_kitchen(base, tr, graphics_only, frames):
+    write_worktop_assets(ROOT, frames, PALETTES)
     c = Canvas(432)
     # Keep HUD, hand, card and preparation strips at their usual positions.
     c.im.paste(base.im.crop((0,112,160,240)), (0,112))
@@ -325,7 +325,7 @@ def burger_post(stage):
 def burger_drawer_top(stage):
     top = Image.new("L", (16, FRONT_Y), 3)
     d = ImageDraw.Draw(top)
-    # Leave the board pale across the palette change at row 8.
+    # Highlights on the pale board around the blade.
     d.line([(2, 2), (4, 2), (5, 1), (6, 1)], fill=2)
     d.line((2, 4, 3, 4), fill=2)
 
@@ -421,7 +421,7 @@ def ticket_art(kind, text):
     return im
 
 
-def new_kitchens(base, tr, graphics_only):
+def new_kitchens(base, tr, graphics_only, frames):
     for name in ("fast_food","food_truck"):
         truck = name == "food_truck"
         c = Canvas(400)
@@ -442,7 +442,7 @@ def new_kitchens(base, tr, graphics_only):
             pal = COLOURS[FOOD.index(kind)]
             c.paste(ticket_art(kind,word),48+i*48,208,pal)
         link_native_walls(c, rows, name)
-        bake_stations(c, rows, workshop_tools())
+        bake_stations(c, rows, frames)
         check_kitchen_budget(c, name)
         c.save(name)
         if graphics_only:

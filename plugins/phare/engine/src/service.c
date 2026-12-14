@@ -14,6 +14,7 @@
 #include "kitchen_neighbors.h"
 #include "workshop.h"
 #include "worktop.h"
+#include "drawer_map.h"
 
 // One service tick per vertical blank. The CGB refresh rate is 59.7275 Hz.
 #define FRAMES(s) ((UINT16)(((s) * 5973UL + 50UL) / 100UL))
@@ -436,7 +437,7 @@ void service_init(void) BANKED {
         chef->cell_y = next / 10;
         place_chef();
     }
-    draw_board_drawer(NO_CELL);
+    kitchen_drawer_display(TRUE);
     seconds_left = active_level.seconds;
     kitchen_menu_close();
     service_state = SERVICE_RUNNING;

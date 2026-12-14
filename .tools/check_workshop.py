@@ -1,5 +1,6 @@
 """Exercise the cartridge editor, its shared campaign records and mixed services with the D-pad."""
 import argparse
+import json
 from io import BytesIO
 from pathlib import Path
 
@@ -94,11 +95,25 @@ def test_soup_animation(rom):
 
         original, moved = (0,32,16,48), (112,32,128,48)
         idle = editor.snap(moved)
+        # The lighthouse pot is backed by a wall. The relocated pot has a
+        # drawer. Compare each perspective to its own art at the same stage.
+        index = json.loads((ROOT / "story-editor/fixture-frames.json").read_text())
+        first, count = index["frames"]["M"]
+        expected = set()
+        with Image.open(ROOT / "story-editor/worktops.png") as atlas:
+            row = index["drawers"]["lighthouse"] * 16
+            drawer = atlas.crop((0, row, 16, row+4))
+            for stage in range(count):
+                top = (first+stage)*16
+                compact = atlas.crop((0, top, 16, top+16))
+                compact.paste(drawer, (0, 12))
+                full = atlas.crop((64, top, 80, top+16))
+                expected.add(tuple(image.point(lambda c: c & 248).tobytes() for image in (full, compact)))
+        seen = set()
         def compare_pots():
-            native = lighthouse.gb.screen.image.crop(original)
-            isolated = editor.gb.screen.image.crop(moved)
-            assert native.crop((0,0,16,12)).tobytes() == isolated.crop((0,0,16,12)).tobytes()
-            assert native.crop((0,12,16,16)).tobytes() != isolated.crop((0,12,16,16)).tobytes()
+            pair = lighthouse.snap(original), editor.snap(moved)
+            assert pair in expected, "Pot colors or cooking stage differ from the fixture atlas"
+            seen.add(pair)
         compare_pots()
         for pad in (lighthouse, editor):
             pad.start_soup()
@@ -107,6 +122,7 @@ def test_soup_animation(rom):
             compare_pots()
             lighthouse.frames(1)
             editor.frames(1)
+        assert seen == expected
         assert editor.snap(moved) != idle
         editor.tap("a")  # Clean the burnt pot, then cook and collect a fresh batch.
         assert editor.snap(moved) == idle

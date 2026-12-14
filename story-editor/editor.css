@@ -50,6 +50,12 @@ button:disabled {
   outline: 3px solid #e09746;
   outline-offset: 2px;
 }
+.sprite-link {
+  color: inherit;
+  font-weight: 600;
+  margin-right: .4rem;
+  text-underline-offset: .2em;
+}
 button.primary {
   background: var(--green);
   border-color: var(--green);

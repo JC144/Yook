@@ -1,0 +1,141 @@
+"""Paint in the browser, save to a temporary project and verify the generated atlas."""
+import argparse
+from functools import partial
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+from unittest.mock import patch
+
+from PIL import Image
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".tools"))
+import story_editor
+from build_roms import ROOT, build, compiler, copy_sources
+from fixture_art import OVERRIDES
+
+
+def round_trip(page, url, project):
+    page.goto(url)
+    page.locator("#workspace").wait_for()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    assert page.locator(".asset").count() == 21
+    expected = {}
+
+    def paint(c, stage, view, x, y):
+        page.locator(f'.asset[data-code="{c}"]').click()
+        page.locator(f'[data-view="{view}"]').click()
+        page.locator("#frames button").nth(stage).click()
+        art = page.request.get(url + "../../../api/fixtures").json()["fixtures"][c]["frames"][stage]
+        rows = list(art[view])
+        color = (int(rows[y][x]) + 1) % 4
+        page.locator("#swatches button").nth(color).click()
+        drawing = page.locator("#drawing")
+        box = drawing.bounding_box()
+        drawing.click(position={"x": (x + .5) * box["width"] / 16, "y": (y + .5) * box["height"] / len(rows)})
+        rows[y] = rows[y][:x] + str(color) + rows[y][x+1:]
+        expected[f"{c}.{stage}.{view}"] = rows
+        return art["palette"][color]
+
+    # Two perspectives and a non-idle frame exercise both cartridge banks.
+    tomato = paint("T", 0, "compact", 6, 10)
+    page.locator("#undo").click()
+    assert page.locator("#save").is_disabled()
+    page.locator("#redo").click()
+    grill = paint("R", 0, "full", 6, 3)
+    hot = paint("R", 3, "full", 6, 3)
+    page.locator("#save").click()
+    page.wait_for_function("document.querySelector('#save-state').textContent === 'All changes saved'")
+    assert json.loads((project / OVERRIDES).read_text()) == expected
+
+    page.reload()
+    page.locator("#workspace").wait_for()
+    page.locator('[data-view="full"]').click()
+    page.locator("#frames button").nth(3).click()
+    assert page.locator("#restore").is_enabled()
+    page.locator("#restore").click()
+    page.locator("#save").click()
+    page.wait_for_function("document.querySelector('#save-state').textContent === 'All changes saved'")
+    assert "R.3.full" not in json.loads((project / OVERRIDES).read_text())
+    page.locator("#undo").click()
+    page.locator("#save").click()
+    page.wait_for_function("document.querySelector('#save-state').textContent === 'All changes saved'")
+    assert json.loads((project / OVERRIDES).read_text()) == expected
+
+    # A stale tab and an invalid row must both leave the previous batch intact.
+    stale = {"R.3.full": {"before": None, "after": expected["R.0.full"]}}
+    api = url.split("/story-editor/")[0]
+    headers = {"Origin": api}
+    assert page.request.post(api + "/api/fixtures", headers=headers, data=stale).status == 409
+    stale["R.3.full"]["after"] = ["0" * 17] * 16
+    assert page.request.post(api + "/api/fixtures", headers=headers, data=stale).status == 400
+    assert json.loads((project / OVERRIDES).read_text()) == expected
+    assert not errors, errors
+    return [("T", 0, 0, 10, tomato), ("R", 0, 4, 3, grill), ("R", 3, 4, 3, hot)]
+
+
+def check_atlas(project, samples):
+    frames = json.loads((project / "story-editor/fixture-frames.json").read_text())["frames"]
+    with Image.open(project / "story-editor/worktops.png") as atlas:
+        for code, stage, south, y, color in samples:
+            for sides in (0, 2, 8, 10):
+                xy = ((sides + south) * 16 + 6, (frames[code][0] + stage) * 16 + y)
+                assert atlas.getpixel(xy) == tuple(bytes.fromhex(color)), (code, stage, xy)
+
+
+def check_rom(rom, project):
+    from check_service import Pad
+    from check_wall_links import check_cabinets
+    story = json.loads((project / "story-editor/story.json").read_text())
+    rows = story["restaurants"][0]["levels"][0]["layout"]
+    pad = Pad(rom)
+    try:
+        pad.frames(240)
+        pad.tap("start")
+        pad.frames(40)
+        for _ in range(3):
+            pad.tap("a")
+        pad.frames(60)
+        with Image.open(project / "story-editor/worktops.png") as sheet:
+            check_cabinets(pad, sheet, rows, "fast_food")
+    finally:
+        pad.gb.stop(False)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rom", action="store_true", help="also compile and inspect both cartridges in PyBoy")
+    parser.add_argument("--channel", help="installed Chromium browser channel")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        project = work / "en"
+        copy_sources(project, ROOT / "story-editor/story.json")
+        (project / OVERRIDES).write_text("{}\n")
+        shutil.copytree(ROOT / "story-editor/sprites", project / "story-editor/sprites")
+        handler = partial(story_editor.EditorFiles, directory=project)
+        with patch.object(story_editor, "ROOT", project), story_editor.EditorServer(("127.0.0.1", 0), handler) as server:
+            Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(channel=args.channel)
+                    url = f"http://127.0.0.1:{server.server_port}/story-editor/sprites/"
+                    samples = round_trip(browser.new_page(), url, project)
+                    browser.close()
+            finally:
+                server.shutdown()
+        if args.rom:
+            shutil.copytree(project, work / "fr")
+            for lang in ("en", "fr"):
+                rom = build(lang, work, compiler(None))
+                check_atlas(work / lang, samples)
+                check_rom(rom, work / lang)
+        else:
+            subprocess.run([sys.executable, project / ".tools/draw_art.py", "--graphics-only"], check=True)
+            check_atlas(project, samples)
+    print("Fixture sprite edits verified.")

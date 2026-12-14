@@ -302,7 +302,7 @@ def recipe_pictures(c, tomato, garden, copper, dishes):
         c.paste(img, x*8, y*8, pal)
 
 
-def kitchen(tr):
+def kitchen(tr, frames):
     c=Canvas(248)
     for y,row in enumerate(FLOOR):
         for x,ch in enumerate(row):
@@ -350,8 +350,8 @@ def kitchen(tr):
                              (awning, "market", 4)], PALETTES)
     link_native_walls(c, FLOOR, "quay")
     from wall_art import bake_stations
-    from restaurant_art import workshop_tools, layout
-    bake_stations(c, layout("quay"), workshop_tools())
+    from restaurant_art import layout
+    bake_stations(c, layout("quay"), frames)
     for i,pal in enumerate([0,5,4]):c.paste(tickets[i],48*i,208,pal)
     digits(c,224 + HUD_TEXT_Y % 8)
     label(c.im,81,224,"!",3)
@@ -427,9 +427,11 @@ def generate(lang, *, graphics_only=False):
     from menu_art import draw_frontend
     draw_frontend(tr, graphics_only)
     from restaurant_art import new_kitchens, workshop_kitchen
-    base = kitchen(tr)
-    new_kitchens(base, tr, graphics_only)
-    workshop_kitchen(base, tr, graphics_only)
+    from fixture_art import project_drawings
+    frames = project_drawings(ROOT)
+    base = kitchen(tr, frames)
+    new_kitchens(base, tr, graphics_only, frames)
+    workshop_kitchen(base, tr, graphics_only, frames)
     result(True, tr)
     result(False, tr)
     if not graphics_only:

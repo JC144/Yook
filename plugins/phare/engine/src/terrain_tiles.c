@@ -26,8 +26,10 @@ static void cached_terrain(UBYTE cell, UBYTE group, const UWORD *parts, UBYTE pa
     cache_used |= bit;
     UBYTE x = cell%10*2, y = cell/10*2;
     fill_bkg_rect(x,y,2,2,8|palette);
+    fill_bkg_rect(x,y+1+DRAWER_MAP_OFFSET,2,1,8|palette);
     VBK_REG = 0;
     set_bkg_tiles(x,y,2,2,ids);
+    set_bkg_tiles(x,y+1+DRAWER_MAP_OFFSET,2,1,ids+2);
 }
 
 // Paint a horizontal run of undecorated floor in two tile-map writes. Most
@@ -46,9 +48,11 @@ UBYTE draw_floor_run(UBYTE cell) BANKED {
         cache_used |= 1;
     }
     fill_bkg_rect(x*2,y,width,2,8|palette);
+    fill_bkg_rect(x*2,y+1+DRAWER_MAP_OFFSET,width,1,8|palette);
     VBK_REG = 0;
     set_bkg_tiles(x*2,y,width,1,top);
     set_bkg_tiles(x*2,y+1,width,1,bottom);
+    set_bkg_tiles(x*2,y+1+DRAWER_MAP_OFFSET,width,1,bottom);
     return last;
 }
 

@@ -12,6 +12,6 @@ void upload_worktop(char code, UBYTE picture, UBYTE mask, UBYTE x, UBYTE y) BANK
     else {
         // The bare counter and empty plate share the drawer's neutral shades.
         if (code == 'S' && picture < 2u) palette = CABINET_SLOT;
-        upload_cell(x,y,patterns,fixture_parts[frame]+offset,palette,code == 'D' ? palette : CABINET_SLOT);
+        upload_cell(x,y,patterns,fixture_parts[frame]+offset,palette,CABINET_SLOT);
     }
 }
