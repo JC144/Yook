@@ -1,6 +1,8 @@
 # Yook
 
-Yook is a Overcooked like game for the **Game Boy Color**. Grill burgers, press paninis and ladle out tomato soup before it burns. Your goal is to serve every order before the clock runs out.
+Yook is a Overcooked like game for the **Game Boy Color**. 
+
+Grill burgers, press paninis and ladle out tomato soup before it burns. Your goal is to serve every order before the clock runs out.
 
 Run the kitchen solo or share it with a friend over a Link Cable. The game comes in English and French, with 12 levels, six recipes and a kitchen editor built into the cartridge.
 
