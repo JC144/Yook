@@ -21,7 +21,7 @@ Run the kitchen solo or share it with a friend over a Link Cable. The game comes
 Open `docs/manual.html` in a browser to read the illustrated booklet offline in English or French. Choose **Print** for individual pages or a foldable booklet.
 
 ## Get the game
-[Latest release: 2026-12-15 v1.0.0](https://github.com/JC144/Yook/releases/tag/v1.0.0)
+[Latest release: 2026-12-15 v1.0.1](https://github.com/JC144/Yook/releases/tag/v1.0.1)
 * English version: Yook-en.gbc
 * French version: Yook-fr.gbc
 
