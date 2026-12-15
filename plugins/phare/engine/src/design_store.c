@@ -26,7 +26,7 @@ typedef struct {
 #define LEGACY ((volatile legacy_revision_t *)0xA100u)
 #define REVISIONS ((volatile revision_t *)0xA900u)
 typedef char check_save_bounds[(0xA100u+2*sizeof(legacy_revision_t) <= 0xA900u &&
-                                0xA900u+2*sizeof(revision_t) <= 0xC000u) ? 1 : -1];
+                                0xA900u+2*sizeof(revision_t) <= MEDAL_REVISIONS_ADDR) ? 1 : -1];
 #define VALID_REVISION 0xC7
 static UBYTE current, has_library;
 UBYTE design_slot;

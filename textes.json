@@ -21,6 +21,8 @@
   "link.red": {"fr": "J1  TABLIER ROUGE", "en": "P1  RED APRON"},
   "link.cable": {"fr": "CÂBLE LINK", "en": "LINK CABLE"},
   "link.connect": {"fr": "CONNEXION", "en": "CONNECTING", "fit": "title"},
+  "link.mismatch": {"fr": "INCOMPATIBLE", "en": "MISMATCH", "fit": "title"},
+  "link.campaign": {"fr": "VÉRIFIER LA CAMPAGNE", "en": "CHECK CAMPAIGN"},
   "link.wait_host": {"fr": "ATTENTE DE J1", "en": "WAITING FOR P1"},
   "link.wait_guest": {"fr": "ATTENTE DE J2", "en": "WAITING FOR P2"},
   "link.restaurant": {"fr": "{menu.multi}  {restaurant.title}", "en": "{menu.multi}  {restaurant.title}"},

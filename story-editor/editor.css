@@ -935,3 +935,16 @@ dialog::backdrop {
 .skin-fields select, .detail-brush select { font: inherit; padding: .3rem; }
 .detail-brush { display: flex; align-items: center; gap: .65rem; margin: .75rem 1rem; }
 .detail-brush[hidden] { display: none; }
+
+#source-change {
+  padding: 10px 20px;
+  color: #193e36;
+  background: #fff0cf;
+  text-align: center;
+}
+#source-change button {
+  margin: 4px 0 4px 8px;
+}
+#restore-draft {
+  margin: 8px;
+}

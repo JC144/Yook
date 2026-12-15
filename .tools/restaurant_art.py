@@ -237,8 +237,8 @@ def workshop_tools():
             yield code, im, pal
 
 
-def workshop_kitchen(base, tr, graphics_only, frames):
-    write_worktop_assets(ROOT, frames, PALETTES)
+def workshop_kitchen(base, tr, graphics_only, frames, previews):
+    write_worktop_assets(ROOT, frames, PALETTES, previews)
     c = Canvas(432)
     # Keep HUD, hand, card and preparation strips at their usual positions.
     c.im.paste(base.im.crop((0,112,160,240)), (0,112))

@@ -21,8 +21,7 @@ PALETTES = [
     ("Encre", ["172d40", "36566b", "88baba", "fff0cf"]),
     ("Billet", ["393541", "97644d", "d99a68", "ffdfa0"]),
 ]
-FLOOR = ["##T#D#C###", "B........#", "M........G", "#...II...#",
-         "S........X", "A...@....#", "##########"]
+FLOOR = json.loads((ROOT / "story-editor/kitchens.json").read_text(encoding="utf-8"))["plans"]["quay"]
 
 
 def ident(name):
@@ -302,11 +301,11 @@ def recipe_pictures(c, tomato, garden, copper, dishes):
         c.paste(img, x*8, y*8, pal)
 
 
-def kitchen(tr, frames):
+def kitchen(tr, frames, previews):
     c=Canvas(248)
     for y,row in enumerate(FLOOR):
         for x,ch in enumerate(row):
-            kind = {"#":"wall", "I":"island", ".":"floor", "@":"floor"}.get(ch,ch)
+            kind = {"#":"wall", "I":"island", "J":"island", ".":"floor", "@":"floor"}.get(ch,ch)
             pal={"wall":0,"island":2,"floor":1,"T":3,"C":4,"M":5,"D":2,"S":0,"A":6,"B":6,"G":7,"X":0}[kind]
             tile = fixture(kind)
             d = ImageDraw.Draw(tile)
@@ -347,7 +346,7 @@ def kitchen(tr, frames):
     metal, metal_pal = kitchen_tile("#", 0, 1, True)
     write_wall_assets(ROOT, [(fixture("wall"), "plain", 2), (stripes, "stripes", stripes_pal),
                              (metal, "metal", metal_pal), (fixture("wall"), "plain", 0),
-                             (awning, "market", 4)], PALETTES)
+                             (awning, "market", 4)], PALETTES, previews)
     link_native_walls(c, FLOOR, "quay")
     from wall_art import bake_stations
     from restaurant_art import layout
@@ -413,7 +412,7 @@ def chef():
     img.save(path)
 
 
-def generate(lang, *, graphics_only=False):
+def generate(lang, *, graphics_only=False, previews=True):
     catalog = load_catalog()
     from story_campaign import generate as generate_story
     generate_story(catalog, lang)
@@ -430,9 +429,9 @@ def generate(lang, *, graphics_only=False):
     from restaurant_art import new_kitchens, workshop_kitchen
     from fixture_art import project_drawings
     frames = project_drawings(ROOT)
-    base = kitchen(tr, frames)
+    base = kitchen(tr, frames, previews)
     new_kitchens(base, tr, graphics_only, frames)
-    workshop_kitchen(base, tr, graphics_only, frames)
+    workshop_kitchen(base, tr, graphics_only, frames, previews)
     result(True, tr)
     result(False, tr)
     if not graphics_only:
@@ -442,6 +441,7 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lang", choices=LANGUAGES, default="fr")
-    parser.add_argument("--graphics-only", action="store_true", help="preserve scenes, palettes and sprites")
+    parser.add_argument("--graphics-only", action="store_true", help="preserve scenes, sprites and non-cabinet palettes")
+    parser.add_argument("--rom-only", action="store_true", help="skip web previews and asset board")
     args = parser.parse_args()
-    generate(args.lang, graphics_only=args.graphics_only)
+    generate(args.lang, graphics_only=args.graphics_only, previews=not args.rom_only)

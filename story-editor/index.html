@@ -19,6 +19,11 @@
       <input id="file" type="file" accept=".json,application/json" hidden>
     </div>
   </header>
+  <div id="source-change" role="status" hidden>
+    This local draft comes from a different or earlier project.
+    <button id="keep">Keep draft</button>
+    <button id="reload-project">Back up draft and load project</button>
+  </div>
   <div id="notice" role="alert" hidden></div>
   <script>
     if (location.protocol === "file:") {
@@ -33,6 +38,7 @@
       <div class="rail-label">Restaurants <span id="restaurant-count"></span></div>
       <nav id="tree" aria-label="Restaurants and levels"></nav>
       <button class="new-restaurant" id="new-restaurant">＋ New restaurant</button>
+      <button id="restore-draft" hidden>Restore backed-up draft</button>
       <div class="library-footer" id="library-summary"></div>
     </aside>
     <main>

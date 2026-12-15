@@ -3,6 +3,7 @@
 #include <gbdk/platform.h>
 #include "actor.h"
 #include "campaign.h"
+#include "kitchen_rules.h"
 #include "coop.h"
 #include "linked_list.h"
 #include "data/game_globals.h"
@@ -331,7 +332,7 @@ static UBYTE burger_transfer(void) {
 }
 
 static UBYTE ready_dish(UBYTE item) {
-    return item == SOUP || item == SALAD || item == BURGER || item == SIDE_SALAD || item == HOT_PANINI || item == WAFFLE;
+    return IS_DISH(item);
 }
 
 static UBYTE island_transfer(UBYTE slot) {
@@ -349,23 +350,26 @@ static UBYTE island_transfer(UBYTE slot) {
     return TRUE;
 }
 
-static UBYTE deliver(void) {
-    UBYTE dish = chef->hand;
-    if (!ready_dish(dish)) return FALSE;
+// Advance the logical queue before the next chef acts on this same tick.
+static UBYTE accept_ticket(UBYTE dish) {
     UBYTE slot = tickets[0] == dish ? 0 : 1;
-    if (tickets[slot] != dish) return FALSE;
+    if (!ready_dish(dish) || tickets[slot] != dish) return 0;
     if (!slot) tickets[0] = tickets[1];
     tickets[1] = next_ticket < active_level.count ? active_level.orders[next_ticket++] : EMPTY;
+    if (++served == active_level.count) service_state = SERVICE_WON;
+    return slot + 1;
+}
+
+static UBYTE deliver(void) {
+    UBYTE dish = chef->hand;
+    UBYTE ticket = accept_ticket(dish);
+    if (!ticket) return FALSE;
     chef->hand = EMPTY;
-    served++;
     digit(served, HUD_DIGITS_ROW, 8, HUD_ROW);
     delivery_note(0x83);
-    // The logical queue advances immediately, including for a second chef
-    // serving in the same tick. Only the paper stub lingers on screen.
-    UBYTE x = slot ? 14 : 7;
+    UBYTE x = ticket == 2 ? 14 : 7;
     kitchen_blit(0, 26, x, 14, 6, 2);
-    if (served == active_level.count) service_state = SERVICE_WON;
-    else ticket_lift(x * 8, dish);
+    if (service_state != SERVICE_WON) ticket_lift(x * 8, dish);
     return TRUE;
 }
 

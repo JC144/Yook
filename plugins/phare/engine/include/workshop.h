@@ -3,6 +3,8 @@
 
 #include "campaign.h"
 
+// First byte after both workshop journals in SRAM bank zero.
+#define MEDAL_REVISIONS_ADDR 0xB100u
 #define WORKSHOP_SLOTS 8
 #define CELL_COUNT 70
 #define DETAIL_BYTES ((CELL_COUNT + 3) / 4)

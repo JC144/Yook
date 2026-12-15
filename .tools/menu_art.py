@@ -1,5 +1,6 @@
 """Editable four-colour title portraits and tile strips for the Yook menus."""
 from textwrap import wrap
+from story_campaign import EDITOR, read, tool_list
 
 from PIL import Image, ImageDraw
 from localization import MENU_ALPHABET
@@ -222,13 +223,7 @@ def menu_shape(ch):
 
 
 # Keep the palette order, ordinary menu names and compact plan labels together.
-TOOLS = [
-    (".","floor"), ("#","wall"), ("@","chef"), ("G","pass"), ("X","bin"),
-    ("I","shelf_one"), ("J","shelf_two"), ("T","tomatoes"), ("D","board"), ("M","pot"),
-    ("C","cucumbers"), ("B","bowls"), ("S","salad"), ("A","plates"), ("K","steaks"),
-    ("N","buns"), ("L","lettuce"), ("U","burger"), ("R","grill"), ("P","paninis"),
-    ("F","mix"), ("H","press"), ("V","mixing_bowl"), ("W","iron"),
-]
+TOOLS = tool_list(read(EDITOR / "kitchens.json"))
 
 
 def plan_label(text, heading=False):

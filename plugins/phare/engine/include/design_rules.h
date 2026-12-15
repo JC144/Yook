@@ -2,7 +2,7 @@
 #define YOOK_DESIGN_RULES_H
 #include "workshop.h"
 
-#define DISH_COUNT 6
+#include "kitchen_rules.h"
 enum design_issue { DESIGN_OK, NO_ORDERS, NEED_TOOL, BLOCKED_TOOL };
 extern UBYTE issue_cell;
 extern char issue_tool;

@@ -1,5 +1,6 @@
 """Play a Food Truck service on two BGB instances connected by a local Link cable."""
 import argparse
+import json
 from binascii import crc_hqx
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -11,8 +12,9 @@ import tempfile
 import time
 
 from PIL import Image
-from check_service import BGB_MASK, HUD_TEXT_Y, ROOT, read_digit
-from check_workshop import Editor
+from build_roms import build, compiler, copy_sources
+from rom_support import BGB_MASK, CATALOG, HUD_TEXT_Y, ROOT, Editor, assert_title, read_digit
+from story_campaign import EDITOR, read
 
 
 def level_access(rom):
@@ -100,7 +102,7 @@ def relay(source, target, inject):
                     if inject and old_pad is None:
                         window.append(buffered[i+1])
                         candidate = bytes(window)
-                        if (len(candidate) == 12 and candidate[:2] == b"\x59\x34"
+                        if (len(candidate) == 12 and candidate[:2] == b"\x59\x44"
                                 and crc_hqx(candidate[:10], 0xffff) == int.from_bytes(candidate[10:], "little")):
                             old_pad = candidate
                     if inject and (count % 173 == 7 or 20 <= count < 48 or 1100 <= count < 1370):
@@ -121,7 +123,7 @@ def relay(source, target, inject):
     return replayed
 
 
-def linked_game(rom, directory, faults=False, guest_rom=None):
+def linked_game(rom, directory, faults=False, guest_rom=None, *, mismatch=False):
     with ExitStack() as stack:
         sockets, games = [], []
         proxy = stack.enter_context(socket.socket())
@@ -134,7 +136,7 @@ def linked_game(rom, directory, faults=False, guest_rom=None):
         for role, option, port in (("host", "-listen", host_port),
                                    ("guest", "-connect", proxy.getsockname()[1] if faults else host_port)):
             demo = directory / (role + ".dem")
-            demo.write_bytes(movie(role))
+            demo.write_bytes(movie(role)[:600] if mismatch else movie(role))
             cartridge = guest_rom if role == "guest" and guest_rom else rom
             games.append(subprocess.Popen([
                 str(ROOT / ".tools/bgb/bgb.exe"), "-headless", "-nobatt",
@@ -170,6 +172,14 @@ def linked_game(rom, directory, faults=False, guest_rom=None):
             if faults:
                 assert replayed == [0, 12], "loss burst and stale packet were not exercised"
 
+    if mismatch:
+        for role, cartridge in (("host", rom), ("guest", guest_rom)):
+            lang = "en" if cartridge.stem.endswith("-en") else "fr"
+            with Image.open(directory / (role + ".bmp")) as screen:
+                assert_title(screen, CATALOG["link.mismatch"][lang])
+        print("BGB Link: incompatible campaign reported on both consoles.")
+        return
+
     clocks = []
     for role in ("host", "guest"):
         with Image.open(directory / (role + ".bmp")) as screen:
@@ -180,14 +190,34 @@ def linked_game(rom, directory, faults=False, guest_rom=None):
     print("BGB Link: J1 cooked, J2 served, both have 1/5 deliveries. Clocks:", clocks)
 
 
+def incompatible_games(rom):
+    for change in ("duration", "order"):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            story = read(EDITOR / "story.json")
+            truck = story["restaurants"][1]["levels"]
+            if change == "duration":
+                truck[0]["seconds"] += 20
+            else:
+                truck.reverse()
+            path = work / "changed.json"
+            path.write_text(json.dumps(story), encoding="utf-8")
+            copy_sources(work / "en", path)
+            guest = build("en", work, compiler(None))
+            linked_game(rom, work, guest_rom=guest, mismatch=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
     parser.add_argument("--loss", action="store_true", help="inject one-way loss and corrupt bytes")
     parser.add_argument("--guest-rom", type=Path, help="use a second cartridge for player 2")
+    parser.add_argument("--incompatible", action="store_true", help="also build a reordered and a retimed guest")
     args = parser.parse_args()
     level_access(args.rom)
     if args.guest_rom:
         level_access(args.guest_rom)
     with tempfile.TemporaryDirectory() as output:
         linked_game(args.rom, Path(output), args.loss, args.guest_rom)
+    if args.incompatible:
+        incompatible_games(args.rom)

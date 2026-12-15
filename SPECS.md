@@ -6,7 +6,9 @@ Deux cuisiniers apparaissent derrière l’enseigne Yook. Le bouton START pulse 
 
 **HISTOIRE** ouvre le choix du restaurant, puis celui du niveau. Le Fast-food est ouvert dès le début. Les trois services de chaque restaurant débloquent le suivant, dans l’ordre Fast-food, Food Truck, Le Phare, Les Halles. Les niveaux d’un restaurant ouvert sont tous accessibles. Chaque fiche affiche le nombre de plats à livrer, la durée du service et les étoiles déjà obtenues.
 
-Le tableau indique le temps de réalisation maximal pour chaque note. Tout service terminé dans le temps imparti rapporte au moins une étoile. Seul le meilleur résultat de chaque niveau est conservé sur la cartouche.
+Le tableau indique le temps de réalisation maximal pour chaque note. Tout service terminé dans le temps imparti rapporte au moins une étoile. Seul le meilleur résultat de chaque niveau est conservé sur la cartouche. La livraison de la dernière image précède l’expiration. Le temps réalisé est arrondi à la seconde supérieure et plafonné à la durée du niveau, y compris à 255 secondes.
+
+La sauvegarde de campagne v3 conserve les 64 emplacements de deux bits et le réglage de musique à leurs adresses historiques. Chaque emplacement possède une empreinte de 32 bits entre `0xB100` et `0xB1FF` en banque 0, après les deux révisions de l’atelier. Les anciennes sauvegardes sont lues avec les empreintes figées des douze niveaux d’origine. Le jeu les migre lors de la première écriture des médailles. Un niveau remplacé n’hérite pas du record précédent. Renommer, déplacer ou redécorer un niveau conserve son record si son emplacement reste identique.
 
 | Restaurant | Niveau | Plats | Durée | ★★★ | ★★ |
 |---|---|---:|---:|---:|---:|
@@ -31,7 +33,7 @@ La flèche droite affiche **EFFACER** avec le libellé **TOUTES LES DONNÉES**. 
 
 **MULTI** se trouve entre **HISTOIRE** et **ÉDITEUR**. L’hôte choisit l’un des douze services d’origine, y compris sur une cartouche vierge. L’invité rejoint le niveau choisi via le câble Link. Les deux chefs peuvent se croiser dans l’allée du Food Truck. Chaque console affiche les deux tabliers et l’objet tenu par son joueur. Les appareils, la file, les livraisons, la pause et le bilan sont communs.
 
-L’hôte fournit l’horloge série standard. Une invitation identifie la session, la version du protocole et le niveau. Les consoles numérotent les blocs de commandes, contrôlent leur CRC-16 et répètent le bloc précédent avec le bloc courant. Chaque bloc accepté une fois fait avancer la simulation des deux côtés dans le même ordre, J1 puis J2. Une interruption suspend la simulation à la prochaine commande manquante. Les mêmes consoles peuvent reprendre après reconnexion ou quitter depuis l’écran d’attente.
+L’hôte fournit l’horloge série standard. Le protocole 4 utilise les quatre octets disponibles dans la demande de connexion pour transmettre les 32 premiers bits du SHA-256 de la suite ordonnée des niveaux. Chaque niveau est décrit par `rulesVersion`, ses sept lignes de cases logiques, les commandes, la durée et les deux seuils. Une évolution incompatible des règles de jeu doit incrémenter `rulesVersion` dans `kitchens.json`. Les traductions, les textures, les emplacements de sauvegarde et la signature GB Studio restent hors de l’empreinte. Une incompatibilité bloque le départ et s’affiche sur les deux consoles. Les consoles numérotent les blocs de commandes, contrôlent leur CRC-16 et répètent le bloc précédent avec le bloc courant. Chaque bloc accepté une fois fait avancer la simulation des deux côtés dans le même ordre, J1 puis J2. Une interruption suspend la simulation à la prochaine commande manquante. Les mêmes consoles peuvent reprendre après reconnexion ou quitter depuis l’écran d’attente.
 
 ## Éditeur
 
@@ -41,7 +43,7 @@ Les écrans de l’éditeur reprennent les illustrations et la typographie du me
 
 Une cuisine incomplète peut rester en brouillon. Pour la tester ou l’ajouter à la campagne, elle doit proposer au moins un ticket, un départ de chef et un guichet accessible. Pour chaque plat commandé, le chef doit pouvoir atteindre une case de sol adjacente à chaque poste nécessaire, y compris les contenants. Face à un poste bloqué, la commande de correction place le curseur sur la case concernée. Le test en temps réel permet à l’auteur d’évaluer la durée choisie.
 
-Les créations publiées figurent dans **MES RESTOS**, à la suite des quatre restaurants et dans l’ordre choisi dans l’éditeur. Les deux accès partagent le même enregistrement et les mêmes étoiles. Tester un niveau ouvre le service avec ses deux premiers tickets, ou un seul pour une file d’un plat. Le bilan d’essai donne le temps écoulé. On peut ensuite régler le chrono ou retrouver le curseur du plan. Une modification de difficulté remet la création en brouillon. La remise à zéro de la campagne d’origine préserve la bibliothèque.
+Les créations publiées figurent dans **MES RESTOS**, à la suite des quatre restaurants et dans l’ordre choisi dans l’éditeur. Les deux accès partagent le même enregistrement et les mêmes étoiles. Tester un niveau ouvre le service avec ses deux premiers tickets, ou un seul pour une file d’un plat. Le bilan d’essai donne le temps écoulé. On peut ensuite régler le chrono ou retrouver le curseur du plan. Une modification de difficulté remet la création en brouillon. Permuter deux tickets identiques déplace uniquement le curseur. La publication et le record restent inchangés. La remise à zéro de la campagne d’origine préserve la bibliothèque.
 
 ## Une cuisine, un service, un joueur
 
@@ -98,7 +100,7 @@ Chaque caractère représente une case de 16 × 16 px. Les dix colonnes et sept 
 ##T#D#C###
 B........#
 M........G
-#...II...#
+#...IJ...#
 S........X
 A...@....#
 ##########
@@ -109,7 +111,7 @@ A...@....#
 | T · D · C | Bac de tomates, planche à découper, bac de concombres |
 | B · M | Pile de bols, marmite |
 | S · A | Plan de travail pour la salade, pile d’assiettes |
-| I | Case de l’îlot central où poser un plat prêt |
+| I · J | Deux emplacements indépendants de l’îlot central, chacun pour un plat prêt |
 | G · X | Guichet de livraison, poubelle |
 | @ · . · # | Départ du cuisinier face au nord, sol praticable, obstacle fixe |
 

@@ -4,7 +4,7 @@
 #include <gbdk/platform.h>
 
 enum coop_role { OFFLINE, HOST, GUEST };
-enum coop_tick { COOP_WAIT, COOP_STEP, COOP_LEFT };
+enum coop_tick { COOP_WAIT, COOP_STEP, COOP_LEFT, COOP_MISMATCH };
 typedef struct { UBYTE held, pressed; } chef_input_t;
 
 extern UBYTE coop_role, coop_stage;

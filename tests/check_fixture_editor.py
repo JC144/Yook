@@ -59,6 +59,7 @@ def round_trip(page, url, project):
     page.locator("#undo").click()
     assert page.locator("#save").is_disabled()
     page.locator("#redo").click()
+    shelf = paint("J", 0, "full", 6, 3)  # Leave I intact in the same Fast-food kitchen.
     grill = paint("R", 0, "full", 6, 3)
     hot = paint("R", 3, "full", 6, 3)
     page.locator("#save").click()
@@ -88,7 +89,7 @@ def round_trip(page, url, project):
     assert page.request.post(api + "/api/fixtures", headers=headers, data=stale).status == 400
     assert json.loads((project / OVERRIDES).read_text()) == expected
     assert not errors, errors
-    return [("T", 0, 0, 10, tomato), ("R", 0, 4, 3, grill), ("R", 3, 4, 3, hot)]
+    return [("J", 0, 4, 3, shelf), ("T", 0, 0, 10, tomato), ("R", 0, 4, 3, grill), ("R", 3, 4, 3, hot)]
 
 
 def check_atlas(project, samples):
@@ -101,10 +102,11 @@ def check_atlas(project, samples):
 
 
 def check_rom(rom, project):
-    from check_service import Pad
+    from rom_support import Pad
+    from story_campaign import expanded_levels
     from check_wall_links import check_cabinets
     story = json.loads((project / "story-editor/story.json").read_text())
-    rows = story["restaurants"][0]["levels"][0]["layout"]
+    rows = expanded_levels(story["restaurants"][0])[0]["layout"]
     pad = Pad(rom)
     try:
         pad.frames(240)
@@ -144,7 +146,7 @@ if __name__ == "__main__":
         if args.rom:
             shutil.copytree(project, work / "fr")
             for lang in ("en", "fr"):
-                rom = build(lang, work, compiler(None))
+                rom = build(lang, work, compiler(None), previews=True)
                 check_atlas(work / lang, samples)
                 check_rom(rom, work / lang)
         else:

@@ -35,87 +35,10 @@
   "autoFadeSpeed": null,
   "script": [
     {
-      "id": "8f205024-b345-4c9f-bebc-d79e7c201004",
-      "command": "EVENT_ACTOR_HIDE",
+      "id": "0a63754c-ce6a-426b-b977-4d6ebd6b7b58",
+      "command": "EVENT_CALL_CUSTOM_EVENT",
       "args": {
-        "actorId": "player"
-      }
-    },
-    {
-      "id": "12aca296-9b89-4812-8c86-1ee9b31f5c93",
-      "command": "EVENT_GBVM_SCRIPT",
-      "args": {
-        "script": ".globl b_service_result, _service_result\nVM_CALL_NATIVE b_service_result, _service_result",
-        "__name": "Afficher les livraisons et le temps",
-        "references": []
-      }
-    },
-    {
-      "id": "81428ee5-8877-413f-a9ed-c45994671b7e",
-      "command": "EVENT_FADE_IN",
-      "args": {
-        "speed": "0"
-      }
-    },
-    {
-      "id": "46647666-ce2f-511b-9ff2-49b4881fba8a",
-      "command": "EVENT_GBVM_SCRIPT",
-      "args": {
-        "script": ".globl _menu_destination\nyook_frame$:\nVM_IDLE\n.globl b_result_tick, _result_tick\nVM_CALL_NATIVE b_result_tick, _result_tick\nVM_GET_UINT8 VAR_NAVIGATION, _menu_destination\nVM_IF_CONST .EQ, VAR_NAVIGATION, 0, yook_frame$, 0",
-        "__name": "Rejouer ou choisir un niveau",
-        "references": [
-          {
-            "type": "variable",
-            "id": "2"
-          }
-        ]
-      }
-    },
-    {
-      "id": "48ef1c14-02fb-578b-b08b-347ccd7798d4",
-      "command": "EVENT_IF",
-      "args": {
-        "condition": {
-          "type": "eq",
-          "valueA": {
-            "type": "variable",
-            "value": "2"
-          },
-          "valueB": {
-            "type": "number",
-            "value": 1
-          }
-        }
-      },
-      "children": {
-        "true": [
-          {
-            "id": "d087a784-92cc-59f2-bd37-e6b258303905",
-            "command": "EVENT_CALL_CUSTOM_EVENT",
-            "args": {
-              "customEventId": "be751e62-58b9-572e-a037-6e00788aeb10"
-            }
-          }
-        ],
-        "false": [
-          {
-            "id": "eb858d16-3ff9-5771-b7f1-0896208f0fb2",
-            "command": "EVENT_SWITCH_SCENE",
-            "args": {
-              "sceneId": "b5693e0e-b045-5f7e-b963-ca31866b05b6",
-              "x": {
-                "type": "number",
-                "value": 0
-              },
-              "y": {
-                "type": "number",
-                "value": 0
-              },
-              "direction": "up",
-              "fadeSpeed": "1"
-            }
-          }
-        ]
+        "customEventId": "8d0e4a50-2c66-488d-bb4a-a34c82b863d8"
       }
     }
   ],

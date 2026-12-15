@@ -17,7 +17,7 @@
 #define STORY_TABLES
 #include "story_data.h"
 
-enum page { MAIN_MENU, RESTAURANT, LEVEL, SETTINGS, ERASE_CONFIRM, WORKSHOP, LINK_ROLE, LINK_WAIT };
+enum page { MAIN_MENU, RESTAURANT, LEVEL, SETTINGS, ERASE_CONFIRM, WORKSHOP, LINK_ROLE, LINK_WAIT, LINK_ERROR };
 enum destination { STAY, ACCEPT, BACK };
 
 static const struct { UBYTE page, icon; const char *title; } main_choices[] = {
@@ -50,13 +50,16 @@ static UBYTE restaurant_count(void) {
 typedef struct { UINT32 signature; UBYTE stars[STORY_SAVE_BYTES]; UWORD music; } campaign_save_t;
 #define MUSIC_OFF 0x4D55u
 #define CAMPAIGN_SAVE ((volatile campaign_save_t *)0xA000u)
-#define MEDAL_SIGNATURE 0x324B4F59UL
+#include "legacy_medals.h"
+#define MEDAL_SIGNATURE 0x334B4F59UL
+#define SAVED_REVISIONS ((volatile UINT32 *)MEDAL_REVISIONS_ADDR)
+typedef char check_medal_bounds[(MEDAL_REVISIONS_ADDR + sizeof(legacy_medals) <= 0xC000u) ? 1 : -1];
 static UBYTE best[STORY_SAVE_BYTES];
 
 static void load_medals(void) {
     SWITCH_RAM(0);
     memset(best, 0, sizeof(best));
-    if (CAMPAIGN_SAVE->signature == MEDAL_SIGNATURE)
+    if (CAMPAIGN_SAVE->signature == MEDAL_SIGNATURE || CAMPAIGN_SAVE->signature == 0x324B4F59UL)
         memcpy(best, (const void *)CAMPAIGN_SAVE->stars, sizeof(best));
     // Original twelve stages used the first three slots of each four-slot group.
     if (CAMPAIGN_SAVE->signature == 0x314B4F59UL)
@@ -69,13 +72,22 @@ static void load_medals(void) {
     }
 }
 
-static void save_medals(void) {
+static void save_medals(UBYTE stage) {
     SWITCH_RAM(0);
+    // Migrate on the first write. Unplayed and absent slots retain their owners.
+    if (CAMPAIGN_SAVE->signature != MEDAL_SIGNATURE)
+        memcpy((void *)SAVED_REVISIONS, legacy_medals, sizeof(legacy_medals));
+    if (stage < STORY_LEVELS)
+        SAVED_REVISIONS[story_levels[stage].slot] = story_levels[stage].revision;
     memcpy((void *)CAMPAIGN_SAVE->stars, best, sizeof(best));
     CAMPAIGN_SAVE->signature = MEDAL_SIGNATURE;
 }
 
-static UBYTE stars_at(UBYTE slot) {
+static UBYTE stars_at(UBYTE stage) {
+    UBYTE slot = story_levels[stage].slot;
+    SWITCH_RAM(0);
+    UINT32 owner = CAMPAIGN_SAVE->signature == MEDAL_SIGNATURE ? SAVED_REVISIONS[slot] : legacy_medals[slot];
+    if (owner != story_levels[stage].revision) return 0;
     return (best[slot >> 2] >> (2 * (slot & 3))) & 3;
 }
 
@@ -84,15 +96,7 @@ static UBYTE selected_stage(void) {
 }
 
 static void select_level(void) {
-    UBYTE stage = selected_stage();
-    active_level = story_levels[stage].service;
-    restaurant = story_levels[stage].scene;
-    design.cabinet = story_levels[stage].cabinet;
-    design.floor = story_levels[stage].floor;
-    design.wall = 0;
-    if (story_levels[stage].details) memcpy(design.details, story_levels[stage].details, DETAIL_BYTES);
-    else memset(design.details, 0, DETAIL_BYTES);
-    memcpy(design.cells, story_levels[stage].layout, CELL_COUNT);
+    story_load(selected_stage());
 }
 
 // Search from start, wrapping within the restaurant before unlocking the next one.
@@ -100,7 +104,7 @@ static UBYTE unfinished_level(UBYTE place, UBYTE start) {
     UBYTE count = story_places[place].count;
     for (UBYTE i = 0; i < count; i++) {
         if (start == count) start = 0;
-        if (!stars_at(story_levels[story_places[place].first + start].slot)) return start;
+        if (!stars_at(story_places[place].first + start)) return start;
         start++;
     }
     return count;
@@ -125,8 +129,15 @@ static void select_next_unfinished(void) {
     }
 }
 
+static UBYTE elapsed_seconds(UBYTE seconds_left, UINT16 fraction) {
+    // Delivery wins on the last tick, even if the clock retains a fractional tick.
+    UWORD elapsed = active_level.seconds;
+    if (seconds_left) elapsed = elapsed - seconds_left + (fraction != 0);
+    return (UBYTE)elapsed;
+}
+
 void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED {
-    UBYTE elapsed = active_level.seconds - seconds_left + (fraction != 0);
+    UBYTE elapsed = elapsed_seconds(seconds_left, fraction);
     earned_stars = elapsed <= active_level.three_stars ? 3 : elapsed <= active_level.two_stars ? 2 : 1;
     if (coop_role) return;
     if (workshop_play) {
@@ -134,11 +145,11 @@ void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED {
         workshop_medal(earned_stars);
         return;
     }
-    UBYTE slot = story_levels[selected_stage()].slot;
-    if (earned_stars > stars_at(slot)) {
+    UBYTE stage = selected_stage(), slot = story_levels[stage].slot;
+    if (earned_stars > stars_at(stage)) {
         UBYTE shift = 2 * (slot & 3);
         best[slot >> 2] = (best[slot >> 2] & ~(3u << shift)) | (earned_stars << shift);
-        save_medals();
+        save_medals(stage);
     }
 }
 
@@ -291,6 +302,12 @@ static void draw_menu(void) {
             index = join_game;
             count = 2;
             break;
+        case LINK_ERROR:
+            header = TXT_LINK_CABLE;
+            icon = LINK_CABLE;
+            title = TXT_LINK_MISMATCH;
+            caption = TXT_LINK_CAMPAIGN;
+            break;
         case LINK_WAIT:
             header = TXT_LINK_CABLE;
             icon = LINK_CABLE;
@@ -319,7 +336,7 @@ static void draw_menu(void) {
             title = story_levels[selected_stage()].name;
             icon = CLOCHE;
             select_level();
-            level_details(multi_menu() ? 0 : stars_at(story_levels[selected_stage()].slot));
+            level_details(multi_menu() ? 0 : stars_at(selected_stage()));
             break;
         case SETTINGS:
             header = TXT_MENU_SETTINGS;
@@ -346,7 +363,7 @@ static void draw_menu(void) {
     center(CARD_HEADER,header);
     card_face(icon,title,index,count);
     if (*caption) center(CARD_CAPTION,caption);
-    if (page == LINK_WAIT) center(CARD_FOOTER,TXT_HINT_BACK);
+    if (page == LINK_WAIT || page == LINK_ERROR) center(CARD_FOOTER,TXT_HINT_BACK);
 }
 
 void menu_init(void) BANKED {
@@ -395,11 +412,14 @@ static void redraw_card(UBYTE previous_page) {
 void menu_tick(void) BANKED {
     UBYTE *index = &main_item, count = MAIN_COUNT;
     UBYTE previous_page = page;
-    if (page == LINK_WAIT) {
+    if (page == LINK_WAIT || page == LINK_ERROR) {
         UBYTE status = coop_lobby();
         if (INPUT_B_PRESSED || status == COOP_LEFT) {
             if (coop_role) coop_leave();
             page = join_game ? LINK_ROLE : LEVEL;
+            redraw_card(previous_page);
+        } else if (status == COOP_MISMATCH && page != LINK_ERROR) {
+            page = LINK_ERROR;
             redraw_card(previous_page);
         } else if (status == COOP_STEP) {
             restaurant_index = 0;
@@ -481,7 +501,7 @@ void menu_tick(void) BANKED {
             case ERASE_CONFIRM:
                 if (confirm_erase) {
                     memset(best, 0, sizeof(best));
-                    save_medals();
+                    save_medals(STORY_LEVELS);
                     restaurant_index = level = 0;
                     just_erased = TRUE;
                 }

@@ -9,7 +9,7 @@ from PIL import Image, ImageChops
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".tools"))
 from build_roms import ROOT, build, compiler, copy_sources
-from check_service import Pad
+from rom_support import Pad
 from restaurant_art import PALETTES
 from story_campaign import EDITOR, read
 from wall_art import CABINET_SLOT, cabinet_colors, neighbor_mask
@@ -276,7 +276,8 @@ def check(rom, sheet, worktops, burger):
 
 
 if __name__ == "__main__":
-    burger = dict(read(EDITOR / "story.json")["restaurants"][0]["levels"][0], slot=16)
+    from story_campaign import expanded_levels
+    burger = dict(expanded_levels(read(EDITOR / "story.json")["restaurants"][0])[0], slot=16)
     levels = [level(i) for i in range(16)] + [burger]
     story = {"version": 1, "restaurants": [{"theme": "fast_food", "levels": levels}]}
     with tempfile.TemporaryDirectory() as tmp:

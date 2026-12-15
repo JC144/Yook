@@ -71,25 +71,27 @@ export async function loadSprites(rules) {
     const marketCtx = market.getContext("2d");
     marketCtx.drawImage(quay, 0, 0);
     for (const x of [2, 5, 8]) marketCtx.drawImage(quay, 144, 144, 16, 16, x*16, 96, 16, 16);
-    const boards = {};
-    for (const [theme, sheet] of Object.entries({fast_food: fast, food_truck: truck, lighthouse: quay, market})) {
-        boards[theme] = Array.from({length: 70}, (_, i) => crop(sheet, i%10*16, Math.floor(i/10)*16));
-    }
-    const themes = Object.keys(rules.themes).sort((a,b) => Number(rules.wallSkins[a])-Number(rules.wallSkins[b]));
-    const wallStyles = ["original", ...themes];
-    const {frames, drawers, cabinetFrames, symbolHeight} = await json("fixture-frames.json");
+    const sheets = {fast_food: fast, food_truck: truck, lighthouse: quay, market};
+    const {frames, drawers, cabinetFrames, symbolHeight, icons: iconCoords, dishes: dishCoords} =
+        await json("fixture-frames.json");
     const cache = new Map();
     function cached(key, render) {
         if (!cache.has(key)) cache.set(key, render());
         return cache.get(key);
     }
+    function board(theme, i) {
+        return cached("b/"+theme+"/"+i, () => crop(sheets[theme], i%10*16, Math.floor(i/10)*16));
+    }
+    const themes = Object.keys(rules.themes).sort((a,b) => Number(rules.wallSkins[a])-Number(rules.wallSkins[b]));
+    const wallStyles = ["original", ...themes];
+    const {wallVariations, floorVariations} = rules.variationIds;
     function wall(skin, mask, detail = null) {
-        const row = wallStyles.indexOf(skin) + (Object.keys(rules.wallVariations).indexOf(detail)+1)*wallStyles.length;
+        const row = wallStyles.indexOf(skin) + (wallVariations[detail] ?? 0)*wallStyles.length;
         return cached("w/"+row+"/"+mask, () => crop(wallSheet, mask*16, row*16));
     }
     function floor(skin, detail = null) {
-        const row = wallStyles.length*(1+Object.keys(rules.wallVariations).length) + themes.indexOf(skin) +
-            (Object.keys(rules.floorVariations).indexOf(detail)+1)*themes.length;
+        const row = wallStyles.length*(1+Object.keys(wallVariations).length) + themes.indexOf(skin) +
+            (floorVariations[detail] ?? 0)*themes.length;
         return cached("f/"+row, () => crop(wallSheet, 0, row*16));
     }
     function station(code, mask, skin, frame = 0) {
@@ -113,10 +115,9 @@ export async function loadSprites(rules) {
         else pixels.data.set(apron[shade], p);
     }
     ctx.putImageData(pixels, 0, 0);
-    const icons = {fast_food: crop(menu, 0, 400, 32), food_truck: crop(menu, 32, 400, 32),
-        lighthouse: crop(menu, 64, 144, 32), market: crop(menu, 96, 144, 32)};
-    const dishes = {BURGER: crop(workshop, 64, 240), SIDE_SALAD: crop(workshop, 80, 240),
-        HOT_PANINI: crop(workshop, 112, 240), WAFFLE: crop(workshop, 0, 256),
-        SOUP: crop(quay, 80, 144), SALAD: crop(quay, 96, 144)};
-    return {boards, wall, floor, station, icons, dishes, chef: crop(chef, 0, 0)};
+    const icons = Object.fromEntries(Object.entries(iconCoords).map(([key, [x, y]]) =>
+        [key, crop(menu, x, y, 32)]));
+    const dishes = Object.fromEntries(Object.entries(dishCoords).map(([key, [sheet, x, y]]) =>
+        [key, crop({quay, workshop}[sheet], x, y)]));
+    return {board, wall, floor, station, icons, dishes, chef: crop(chef, 0, 0)};
 }

@@ -11,9 +11,9 @@
 #define PACKET 12
 #define RING 64
 #define SYNC 0x59
-#define PROTOCOL_VERSION 3u
-enum kind { BEACON = PROTOCOL_VERSION << 4, JOIN, OFFER, HOST_PAD, GUEST_PAD, GOODBYE };
-enum phase { SEEKING, OFFERED, PLAYING };
+#define PROTOCOL_VERSION 4u
+enum kind { BEACON = PROTOCOL_VERSION << 4, JOIN, OFFER, HOST_PAD, GUEST_PAD, GOODBYE, DECLINE };
+enum phase { SEEKING, OFFERED, PLAYING, REJECTED };
 #define BLOCK_FRAMES 8
 #define LOST_FRAMES 90
 
@@ -74,7 +74,14 @@ static UWORD crc16(const UBYTE *p) {
 static void publish(UBYTE kind, UWORD number) {
     UBYTE p[PACKET] = {SYNC, kind, session, session >> 8, number, number >> 8,
                         local.held, local.pressed, previous.held, previous.pressed};
-    if (kind == OFFER) p[6] = coop_stage;
+    // JOIN has four unused payload bytes. Check the campaign before offering
+    // a stage, without changing the length of in-game input packets.
+    if (kind == JOIN) {
+        p[6] = (UBYTE)STORY_FINGERPRINT;
+        p[7] = (UBYTE)(STORY_FINGERPRINT >> 8);
+        p[8] = (UBYTE)(STORY_FINGERPRINT >> 16);
+        p[9] = (UBYTE)(STORY_FINGERPRINT >> 24);
+    } else if (kind == OFFER) p[6] = coop_stage;
     UWORD crc = crc16(p);
     p[10] = crc;
     p[11] = crc >> 8;
@@ -127,11 +134,21 @@ static void receive(void) {
         ended = TRUE;
         return;
     }
+    if (phase == REJECTED) return;
     if (phase != PLAYING) {
         if (coop_role == HOST && kind == JOIN && (phase == SEEKING || id != challenge)) {
             challenge = id;
-            phase = OFFERED;
-            publish(OFFER, challenge);
+            if (rx[6] != (UBYTE)STORY_FINGERPRINT || rx[7] != (UBYTE)(STORY_FINGERPRINT >> 8) ||
+                rx[8] != (UBYTE)(STORY_FINGERPRINT >> 16) || rx[9] != (UBYTE)(STORY_FINGERPRINT >> 24)) {
+                phase = REJECTED;
+                publish(DECLINE, challenge);
+            } else {
+                phase = OFFERED;
+                publish(OFFER, challenge);
+            }
+        } else if (coop_role == GUEST && kind == DECLINE && number == challenge) {
+            session = id;
+            phase = REJECTED;
         } else if (coop_role == GUEST && kind == OFFER && number == challenge && rx[6] < STORY_LEVELS) {
             session = id;
             coop_stage = rx[6];
@@ -179,6 +196,7 @@ static void poll(void) {
 UBYTE coop_lobby(void) BANKED {
     poll();
     if (ended) { coop_leave(); return COOP_LEFT; }
+    if (phase == REJECTED) return COOP_MISMATCH;
     return phase == PLAYING ? COOP_STEP : COOP_WAIT;
 }
 

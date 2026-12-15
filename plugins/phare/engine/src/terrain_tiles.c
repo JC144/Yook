@@ -42,7 +42,7 @@ UBYTE draw_floor_run(UBYTE cell) BANKED {
     UBYTE palette = terrain_palette[FLOOR_START+design.floor];
     VBK_REG = 1;
     if (!(cache_used & 1)) {
-        const UWORD *parts = floor_parts[design.floor];
+        const UWORD *parts = floor_parts[floor_row[design.floor]];
         for (UBYTE q = 0; q < 4; q++) set_bkg_data(192+q,1,terrain_pixels[parts[q]]);
         cache_used |= 1;
     }
@@ -60,12 +60,12 @@ static void paint_terrain(UBYTE x, UBYTE y, UBYTE style, UBYTE floor, UBYTE deta
     UBYTE row, group = 255;
     if (floor) {
         row = detail*FLOOR_STYLES + style;
-        parts = floor == START_MARKER ? start_parts[row] : floor_parts[row];
+        parts = floor == START_MARKER ? start_parts[start_row[row]] : floor_parts[floor_row[row]];
         row += FLOOR_START;
         group = detail;
     } else {
         row = detail*WALL_STYLES + style;
-        parts = wall_parts[row] + 4*mask;
+        parts = wall_parts[wall_row[row]] + 4*mask;
         // Groups 0..3 hold floor finishes. Cache connected walls in 4..15.
         if (!detail && mask && mask < 13) {
             if (cache_wall == 255) cache_wall = style;

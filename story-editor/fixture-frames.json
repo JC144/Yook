@@ -105,5 +105,55 @@
       "food_truck": 85,
       "market": 86
     }
+  },
+  "icons": {
+    "fast_food": [
+      0,
+      400
+    ],
+    "food_truck": [
+      32,
+      400
+    ],
+    "lighthouse": [
+      64,
+      144
+    ],
+    "market": [
+      96,
+      144
+    ]
+  },
+  "dishes": {
+    "BURGER": [
+      "workshop",
+      64,
+      240
+    ],
+    "SIDE_SALAD": [
+      "workshop",
+      80,
+      240
+    ],
+    "HOT_PANINI": [
+      "workshop",
+      112,
+      240
+    ],
+    "WAFFLE": [
+      "workshop",
+      0,
+      256
+    ],
+    "SOUP": [
+      "quay",
+      80,
+      144
+    ],
+    "SALAD": [
+      "quay",
+      96,
+      144
+    ]
   }
 }

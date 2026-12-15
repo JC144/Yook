@@ -17,6 +17,8 @@ Reliez deux instances de la ROM avec le câble Link de votre émulateur. Les jou
 
 Les **douze niveaux d’origine** sont accessibles dès la première partie en duo. Chaque chef porte un objet et voit sa propre main dans le bandeau. Les deux chefs partagent les postes, les tickets et le chrono. L’un peut déposer un panini dans la presse et l’autre le reprendre pour le servir. **START** et **SELECT** ouvrent la pause et les recettes pour les deux. Au bilan, **A** relance le service et **B** quitte la session. Les étoiles du duo sont affichées au bilan et la progression Histoire reste indépendante.
 
+Les deux cartouches doivent utiliser le protocole Link 4 et la même suite de services. Si les plans jouables, les tickets, la durée, les seuils ou la version des règles diffèrent, les deux écrans indiquent **INCOMPATIBLE** ou **MISMATCH**. Appuyez sur **B**, puis ouvrez deux ROM issues de la même campagne. Une ancienne ROM peut rester en attente.
+
 Si le câble s’interrompt, le service attend les commandes manquantes. Rétablissez la liaison entre les mêmes instances pour reprendre, ou appuyez sur **B** lorsque **CÂBLE EN ATTENTE** apparaît pour sortir.
 
 ## Éditeur web de la campagne Histoire
@@ -31,6 +33,8 @@ Choisissez un restaurant et un niveau dans **Campaign library**. **New restauran
 
 Dans **Tile palette**, choisissez une case puis peignez le plan de 10 × 7 cases par clic ou glisser. Réglez la durée et les seuils en secondes dans **Service settings**. **Order queue** accepte jusqu’à huit tickets. Le menu **⋯** d’un ticket permet de le déplacer ou de le retirer. L’éditeur conserve le brouillon dans ce navigateur et signale les postes manquants ou inaccessibles avant l’export.
 
+Quand le projet a changé depuis le dernier enregistrement local, l’éditeur ouvre le brouillon et le signale. **Keep draft** conserve la version affichée. **Back up draft and load project** garde une copie locale du brouillon et ouvre la version du dépôt. **Restore backed-up draft** retrouve la dernière copie, même après avoir fermé l’onglet.
+
 Dans **Kitchen appearance**, choisissez le meuble, le mur et le sol du niveau. Chaque réglage hérite du thème du restaurant par défaut. Les équipements et les réserves gardent leurs couleurs propres sur tous les meubles. Les plans de travail voisins se raccordent horizontalement. Le tiroir apparaît au-dessus du sol, du départ du chef ou du bord inférieur du plan. Si un autre meuble ou un mur occupe la case juste en dessous, un dessin agrandi de l’équipement ou de la réserve occupe les 16 × 16 pixels. Le gril montre les mêmes étapes de cuisson dans chaque restaurant et dans les cuisines personnalisées. La [planche des équipements et des réserves](story-editor/kitchen-asset-board.png) présente les deux dessins côte à côte.
 
 Pour placer un hublot ou une roue, choisissez **Kitchen → Wall**, puis une option de **Paint variation**. **Floor** propose une réparation, des rayures et une route. Pour tracer la chaussée du Food Truck, choisissez **Floor → Road** et peignez une rangée horizontale. Les tirets blancs s’alignent d’une case à l’autre. Choisissez **Plain** pour enlever un motif. Le hublot est un décor de mur. Le poste **Serving window** permet de servir les commandes. **Wall skin** permet aussi de peindre une autre texture sur une seule case ou de l’appliquer à tous les murs.
@@ -44,6 +48,10 @@ python .tools/build_roms.py --story "chemin/vers/story.json"
 ```
 
 Pour en faire la campagne du projet, copiez l’export à la place de [story-editor/story.json](story-editor/story.json). La compilation habituelle l’utilise automatiquement. Pour exporter depuis GB Studio, exécutez d’abord `python .tools/story_campaign.py` pour actualiser les tables françaises. Le format version 1 suit l’ordre des restaurants et des niveaux dans le JSON. Chaque niveau possède un emplacement de médaille stable (`slot`, de 0 à 63), sa durée, ses deux seuils et sa file de plats. Le champ facultatif `layout` contient sept lignes de dix caractères. Le plan du thème s’applique en son absence. Les codes des cases et les recettes figurent dans [kitchens.json](story-editor/kitchens.json). Pour jouer en duo, compilez les deux cartouches avec la même campagne.
+
+Le fichier du projet peut définir `layout`, `cabinetSkin`, `wallSkin`, `floorSkin`, `wallSkins`, `wallVariations` et `floorVariations` sur le restaurant. Chaque champ du niveau remplace entièrement le champ hérité. Un objet vide `{}` retire les variations héritées. L’éditeur recopie les valeurs effectives dans chaque niveau à l’ouverture. Ses exports restent autonomes et compatibles avec le [format v1 d’origine](story-editor/examples/legacy-v1.json).
+
+Conservez le `slot` pour renommer ou déplacer un niveau. Le jeu associe ses étoiles au plan jouable, aux tickets dans l’ordre, aux trois durées et à la version des règles. Les textes et les décors peuvent changer librement. Une épreuve différente au même emplacement commence sans étoile. Sa première victoire remplace le record précédent à cet emplacement. Une sauvegarde antérieure ne permet d’identifier que les douze épreuves d’origine. Gardez une copie des anciennes sauvegardes de campagnes personnalisées.
 
 ## Éditeur de sprites Game Boy Color
 
@@ -122,15 +130,28 @@ Pour fabriquer les deux cartouches avec Python, Pillow et la [CLI de GB Studio 4
 python .tools/build_roms.py
 ```
 
+Utilisez `--output DOSSIER` pour isoler les ROM d’une autre campagne. Le journal donne le nombre de tuiles par décor et l’espace occupé dans les banques de campagne et de graphismes. Les plans et paramètres sont chargés par [story_kitchens.c](plugins/phare/engine/src/story_kitchens.c). La compilation temporaire ignore le MP3 et les aperçus web.
+
 La commande vérifie les deux traductions, les glyphes et la place disponible avant de compiler chaque langue dans une copie temporaire du projet. Les sorties sont `build/rom/Yook-fr.gbc` et `build/rom/Yook-en.gbc`. Le script reconnaît la CLI locale sous `.tools/gb-studio-cli` ou la commande `gb-studio-cli` du PATH. L’option `--cli CHEMIN` permet de choisir une autre installation. Sous Windows, pour une CLI 4.3.2 compilée depuis les sources, copiez son dossier `out/cli` dans `.webpack/cli` de la même installation afin qu’elle retrouve ses ressources.
 
 Pour travailler dans l’éditeur, ouvrez [Yook.gbsproj](Yook.gbsproj) dans **GB Studio 4.3.2**. Après avoir modifié le catalogue, `python .tools/draw_art.py --graphics-only` actualise les ressources françaises du projet. **Jeu → Exporter sous → Export ROM** exporte cette version.
 
 Les durées, les commandes et les seuils d’étoiles de la campagne sont définis dans [story.json](story-editor/story.json). Les déplacements, les recettes et l’horloge de cuisine se trouvent dans [service.c](plugins/phare/engine/src/service.c). La commande `python .tools/draw_art.py` régénère les décors et leurs palettes.
 
+### Musique et fichiers locaux
+
+La partition UGE du dépôt reste la source utilisée par GB Studio. Le script de composition reproduit la version d’origine. Enregistrez les retouches artistiques dans GB Studio et comparez les deux partitions avant de remplacer un fichier. L’enregistreur utilise PyBoy et NumPy pour extraire le son du titre en PCM mono signé sur 8 bits et indiquer la fréquence réelle. Les deux scripts exigent une destination qui n’existe pas encore.
+
+```powershell
+python .tools/compose_yook.py build/partition-originale.uge
+python .tools/record_yook.py build/rom/Yook-fr.gbc build/ecoute.s8
+```
+
+Le dossier local `build/` peut aussi contenir des sauvegardes, des captures et des rendus musicaux. Conservez-les avant tout nettoyage. Les dossiers temporaires de compilation et les ROM sont régénérables. Le dossier `.tools/gb-studio-cli/` contient l’installation locale du compilateur.
+
 ## Essais sur la ROM
 
-Pour choisir directement l’un des douze niveaux, ouvrez la [ROM de test](build/test-complet/Yook-test.gbc) dans BGB. Elle charge automatiquement le fichier `Yook-test.sav` placé à côté d’elle. Chaque niveau affiche trois étoiles. Pour recréer cette paire après une compilation, copiez la ROM et la [sauvegarde complète](tests/saves/Yook.sav) dans un même dossier sous les noms `Yook-test.gbc` et `Yook-test.sav`.
+Pour choisir directement l’un des douze niveaux, ouvrez la [ROM de test](build/test-complet/Yook-test.gbc) dans BGB. Elle charge automatiquement le fichier `Yook-test.sav` placé à côté d’elle. Chaque niveau affiche trois étoiles. Pour la recréer, lancez `python .tools/build_roms.py --test-pair build/test-complet` en choisissant un dossier neuf. La commande y copie la ROM française et la [sauvegarde complète](tests/saves/Yook.sav) après compilation des deux langues. Elle refuse de remplacer un dossier existant.
 
 Avec Python, Pillow et PyBoy 2.7.0 installés, lancez les parcours à la manette. Le premier vérifie les douze niveaux, les recettes, les étoiles et la sauvegarde. Le second contrôle la cuisine du Phare et rejoue la victoire et l’expiration dans BGB à vitesse normale. Le troisième construit des cuisines dans l’éditeur, y sert les six recettes et vérifie leur publication, leurs records et la réutilisation des emplacements.
 
@@ -143,3 +164,15 @@ python .tools/check_link.py build/rom/Yook-fr.gbc --guest-rom build/rom/Yook-en.
 ```
 
 Le test musical vérifie la mémorisation du réglage, les effets sonores avec et sans musique, la pause et le changement de tempo. Le test Link démarre deux instances de BGB et fait servir à J2 un panini cuit par J1. L’option `--loss` interrompt les données dans un sens et injecte des erreurs pendant le service.
+
+### Vérification automatisée
+
+La commande `python .tools/check.py` contrôle les contrats GB Studio, les identifiants, les plans limites et la régénération des ressources françaises. Les suites suivantes incluent ces contrôles. Elles utilisent des sauvegardes en mémoire ou temporaires.
+
+| Commande | Couverture supplémentaire |
+|---|---|
+| `python .tools/check.py roms` | Compilation FR/EN et quatre parcours PyBoy dans chaque langue |
+| `python .tools/check.py bgb` | ROM bilingues, bilan à vitesse normale, Link avec pertes, durée modifiée et niveaux réordonnés |
+| `python .tools/check.py all` | Tests précédents, éditeurs web, raccords, quatre campagnes de 64 restaurants et comparaison avec une compilation des fichiers suivis par Git |
+
+Ajoutez `--rom-dir build/rom` pour réutiliser les deux cartouches du projet. Les tests BGB attendent `.tools/bgb/bgb.exe`. Les tests web utilisent Playwright avec Chromium. Pour vérifier une nouvelle source dans la copie propre, ajoutez-la au suivi Git avant de lancer `all`.

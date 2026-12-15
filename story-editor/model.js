@@ -69,10 +69,34 @@ function checkNames(entry) {
     }
 }
 
+// Expand once at the file boundary. Editing one level cannot mutate another
+// level's inherited map. Exports remain standalone version 1 campaigns.
+export function expandStory(data, rules) {
+    const fields = ["layout","cabinetSkin","wallSkin","floorSkin","wallSkins","wallVariations","floorVariations"];
+    if (Array.isArray(data?.restaurants)) for (const place of data.restaurants) {
+        if (!Array.isArray(place?.levels)) continue;
+        for (const key of fields) {
+            if (!Object.hasOwn(place, key)) continue;
+            for (const level of place.levels) {
+                if (level && !Object.hasOwn(level, key)) level[key] = structuredClone(place[key]);
+            }
+            delete place[key];
+        }
+    }
+    checkStructure(data, rules);
+    return data;
+}
+
 // Drafts may have unfinished kitchens. Reject malformed files before adopting any of their data.
 export function checkStructure(story, rules) {
     if (story?.version !== 1 || !Array.isArray(story.restaurants) || !story.restaurants.length)
         throw new Error("Expected a version 1 Story campaign with at least one restaurant.");
+    for (const field of ["wallVariations","floorVariations"]) {
+        const ids = rules.variationIds[field];
+        const codes = Object.keys(rules[field]).map(name => ids[name]).sort();
+        if (codes.length > 3 || codes.length !== Object.keys(ids).length || codes.some((n, i) => n !== i+1))
+            throw new Error("Invalid two-bit IDs for " + field);
+    }
     const slots = new Set();
     for (const place of story.restaurants) {
         if (!place || typeof place.theme !== "string" || !Object.hasOwn(rules.themes, place.theme) || !Array.isArray(place.levels) || !place.levels.length)

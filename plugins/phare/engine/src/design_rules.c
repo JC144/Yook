@@ -4,8 +4,8 @@
 #include "kitchen_layouts.h"
 #include "worktop.h"
 
-static const UBYTE dishes[DISH_COUNT] = {SOUP,SALAD,BURGER,SIDE_SALAD,HOT_PANINI,WAFFLE};
-static const char * const needs[DISH_COUNT] = {"TDMB","TCDAS","KNRTDU","LTDAS","PH","FVW"};
+static const UBYTE dishes[DISH_COUNT] = DISHES;
+static const char * const needs[DISH_COUNT] = DISH_NEEDS;
 UBYTE issue_cell;
 char issue_tool;
 
@@ -33,20 +33,20 @@ void design_template(UBYTE id) BANKED {
     design.level.seconds = 120;
     design.level.two_stars = 100;
     design.level.three_stars = 80;
-    // Theme indices follow the kitchen catalogue (fast-food, truck, phare, market).
-    design.cabinet = design.floor = id == 2 ? 0 : id == 3 ? 1 : 2;
+    static const struct { const char *layout; UBYTE style, recipes, first, second; } templates[] = TEMPLATE_DATA;
+    UBYTE index = id ? id-1 : 0;
+    design.cabinet = design.floor = templates[index].style;
     design.wall = design.cabinet+1;
     if (!id) {
         memset(design.cells,'.',CELL_COUNT);
         design.cells[54] = '@';
         return;
     }
-    memcpy(design.cells, id == 1 ? quay_layout : id == 2 ? fast_food_layout : food_truck_layout, CELL_COUNT);
-    UBYTE first = (id-1)*2;
-    design.recipes = 3u << first;
+    memcpy(design.cells, templates[index].layout, CELL_COUNT);
+    design.recipes = templates[index].recipes;
     design.level.count = 2;
-    design.level.orders[0] = dishes[first];
-    design.level.orders[1] = dishes[first+1];
+    design.level.orders[0] = templates[index].first;
+    design.level.orders[1] = templates[index].second;
 }
 
 // Mark walkable cells and every station that can be faced from one of them.
@@ -73,6 +73,18 @@ UBYTE design_validate(void) BANKED {
     issue_tool = '@';
     issue_cell = design_find('@');
     if (issue_cell == NO_CELL) return NEED_TOOL;
+    for (const char *code = UNIQUE_TOOLS; *code; code++) {
+        UBYTE found = FALSE;
+        for (UBYTE i=0; i<CELL_COUNT; i++) {
+            if (design.cells[i] != *code) continue;
+            if (found) {
+                issue_tool = *code;
+                issue_cell = i;
+                return BLOCKED_TOOL;
+            }
+            found = TRUE;
+        }
+    }
     memset(reachable, 0, sizeof(reachable));
     reachable[issue_cell] = 1;
     UBYTE changed;

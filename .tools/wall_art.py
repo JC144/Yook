@@ -1,7 +1,7 @@
 """Connected 16 px kitchen artwork. N/E/S/W are bits 1/2/4/8 of the atlas index."""
 from PIL import Image, ImageDraw, ImageOps
 from full_worktops import full_worktop
-from story_campaign import theme_names
+from story_campaign import theme_names, variations
 
 NORTH, EAST, SOUTH, WEST = 1, 2, 4, 8
 FRONT_Y = 12  # The last four rows face the player on an exposed counter.
@@ -329,9 +329,24 @@ def fixture_drawings(tools):
             yield code, stage, compact, full_worktop(code, stage, art, compact), color
 
 
-def write_worktop_assets(root, frames, palettes):
+def compact_series(offsets, banks, palettes):
+    shared, compact, keep = {}, {}, []
+    for code, (first, count) in offsets.items():
+        rows = range(first, first + count)
+        key = tuple((palettes[i], *(tuple(parts[i]) for _, parts in banks.values())) for i in rows)
+        if key not in shared:
+            shared[key] = len(keep)
+            keep.extend(rows)
+        compact[code] = (shared[key], count)
+    bun = len(keep)
+    keep.extend(range(len(palettes)-2, len(palettes)))
+    for _, parts in banks.values():
+        parts[:] = [parts[i] for i in keep]
+    return compact, [palettes[i] for i in keep], bun
+
+
+def write_worktop_assets(root, frames, palettes, previews=True):
     import json
-    from kitchen_asset_board import draw_asset_board
     rules = json.loads((root / "story-editor/kitchens.json").read_text())
     offsets = {}
     for row, (code, stage, *_art) in enumerate(frames):
@@ -350,7 +365,7 @@ def write_worktop_assets(root, frames, palettes):
                     variants[theme] = next_row
                     next_row += 1
             cabinet_frames[row] = variants
-    sheet = Image.new("RGB", (256, 16 * next_row))
+    sheet = Image.new("RGB", (256, 16 * next_row)) if previews else None
     # Each perspective has its own 16 KiB cartridge bank. Only the two
     # horizontal joins vary within a perspective, in E/W mask order.
     banks = {south: ({}, []) for south in (0, SOUTH)}
@@ -364,6 +379,8 @@ def write_worktop_assets(root, frames, palettes):
                 mask = sides | south
                 tile = worktop_tile(compact,full,mask)
                 lookup.extend(pattern_id(tile.crop((x,y,x+8,y+8)),patterns) for x,y in CORNERS)
+                if not previews:
+                    continue
                 for index, shades in colors:
                     colored = colorize(tile.crop((0,0,16,height)), shades)
                     for col in (mask,mask+1):
@@ -379,21 +396,28 @@ def write_worktop_assets(root, frames, palettes):
         record(compact, full, palette, colors)
 
     # Append only the two remapped surfaces. The drawer keeps its own palette.
-    bun_counter_start = len(symbol_palettes)
     for stage in (0, 1):
         row = offsets["S"][0] + stage
         _, _, compact, full, _ = frames[row]
         record(bun_counter(compact, stage), bun_counter(full, stage), BUN_PALETTE,
                [(cabinet_frames[row]["fast_food"], palettes[BUN_PALETTE][1])])
-    for theme, row in drawers.items():
-        for mask in range(16):
-            sheet.paste(colorize(cabinet_base(mask),finishes[theme]),(16*mask,16*row))
-    editor = root / "story-editor"
-    sheet.save(editor / "worktops.png")
-    (editor / "fixture-frames.json").write_text(json.dumps(
-        {"symbolHeight": FRONT_Y, "frames": offsets, "drawers": drawers,
-         "cabinetFrames": cabinet_frames}, indent=2)+"\n")
-    draw_asset_board(sheet, offsets, drawers, FRONT_Y, rules["tiles"]).save(editor / "kitchen-asset-board.png")
+    if previews:
+        from kitchen_asset_board import draw_asset_board
+        for theme, row in drawers.items():
+            for mask in range(16):
+                sheet.paste(colorize(cabinet_base(mask),finishes[theme]),(16*mask,16*row))
+        editor = root / "story-editor"
+        sheet.save(editor / "worktops.png")
+        (editor / "fixture-frames.json").write_text(json.dumps(
+            {"symbolHeight": FRONT_Y, "frames": offsets, "drawers": drawers,
+             "cabinetFrames": cabinet_frames,
+             "icons": {k: v["sprite"] for k, v in rules["themes"].items()},
+             "dishes": {k: v["sprite"] for k, v in rules["recipes"].items()}}, indent=2)+"\n")
+        draw_asset_board(sheet, offsets, drawers, FRONT_Y, rules["tiles"]).save(editor / "kitchen-asset-board.png")
+
+    # Web rows remain independently editable. Share a ROM offset only when
+    # every frame, palette and perspective matches after applying overrides.
+    offsets, symbol_palettes, bun_counter_start = compact_series(offsets, banks, symbol_palettes)
     def rgb(colors):
         return ",".join(f"RGB({int(c[:2],16)>>3},{int(c[2:4],16)>>3},{int(c[4:],16)>>3})"
                         for c in reversed(colors))
@@ -435,21 +459,30 @@ def road_tile():
     return tile
 
 
-def write_wall_assets(root, styles, palettes):
+def part_table(name, rows):
+    # Reuse the pixel indices only. Terrain colors still use the original row.
+    distinct = {}
+    indices = [distinct.setdefault(tuple(row), len(distinct)) for row in rows]
+    return [f"static const UBYTE {name}_row[] = {{" + ",".join(map(str, indices)) + "};",
+            f"static const UWORD {name}_parts[][{len(rows[0])}] = {{", *c_rows(distinct), "};"]
+
+
+def write_wall_assets(root, styles, palettes, previews=True):
     import json
     from draw_art import fixture
     from restaurant_art import kitchen_tile
     rules = json.loads((root / "story-editor/kitchens.json").read_text())
     patterns, maps, colors = {}, [], []
-    wall_details = [None, *rules["wallVariations"]]
-    floor_details = [None, *rules["floorVariations"]]
-    sheet = Image.new("RGB", (256,16*(len(styles)*len(wall_details) + len(rules["themes"])*len(floor_details))))
+    wall_details = [None, *variations(rules, "wallVariations")]
+    floor_details = [None, *variations(rules, "floorVariations")]
+    sheet = Image.new("RGB", (256,16*(len(styles)*len(wall_details) + len(rules["themes"])*len(floor_details)))) if previews else None
     def record(images, palette):
         palette = kitchen_palette(palette)
         row = len(maps)
         ids = []
         for mask, tile in enumerate(images):
-            sheet.paste(colorize(tile, palettes[palette][1]), (16*mask, 16*row))
+            if previews:
+                sheet.paste(colorize(tile, palettes[palette][1]), (16*mask, 16*row))
             for x,y in CORNERS:
                 ids.append(pattern_id(tile.crop((x,y,x+8,y+8)), patterns))
         maps.append(ids)
@@ -505,13 +538,14 @@ def write_wall_assets(root, styles, palettes):
                 pen.rectangle((3,7,12,8), fill=1)
             pen.polygon([(7,2),(13,9),(9,9),(9,13),(6,13),(6,9),(2,9)], fill=3 if detail == "road" else 0)
             marked_floors.append([pattern_id(marked.crop((x,y,x+8,y+8)),patterns) for x,y in CORNERS])
-    sheet.save(root / "story-editor/walls.png")
+    if previews:
+        sheet.save(root / "story-editor/walls.png")
     header = ["// Generated by .tools/wall_art.py.", f"#define FLOOR_START {floor_start}",
               f"#define WALL_STYLES {len(styles)}", f"#define FLOOR_STYLES {len(rules['themes'])}",
               "static const UBYTE terrain_pixels[][16] = {", *c_rows(patterns), "};",
-              "static const UWORD wall_parts[][64] = {", *c_rows(maps[:floor_start]), "};",
-              "static const UWORD floor_parts[][4] = {", *c_rows(maps[floor_start:]), "};",
-              "static const UWORD start_parts[][4] = {", *c_rows(marked_floors), "};",
+              *part_table("wall", maps[:floor_start]),
+              *part_table("floor", maps[floor_start:]),
+              *part_table("start", marked_floors),
               "static const UBYTE terrain_palette[] = {" + ",".join(map(str,colors)) + "};"]
     (root / "plugins/phare/engine/include/wall_tiles.h").write_text("\n".join(header)+"\n")
 
@@ -525,5 +559,6 @@ def check_kitchen_budget(canvas, name):
             tile = canvas.im.crop((x,y,x+8,y+8))
             unique.add(min(tile.tobytes(), ImageOps.mirror(tile).tobytes(),
                            ImageOps.flip(tile).tobytes(), tile.transpose(Image.Transpose.ROTATE_180).tobytes()))
+    print(f"  {name}: {len(unique)}/384 tiles")
     if len(unique) > 384:
         raise ValueError(f"{name} needs {len(unique)} background tiles; the kitchen budget is 384")

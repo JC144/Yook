@@ -5,8 +5,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".tools"))
-from check_service import COMPLETE_SAVE, Pad
-from check_workshop import Editor
+from rom_support import COMPLETE_SAVE, Editor, Pad
 
 
 def audible_frames(p, count):

@@ -1,5 +1,5 @@
 import {json, loadSprites} from "./sprites.js";
-import {checkStructure, issuesFor, isWorktop, levelWallSkin, nameIssue, neighborMask, paintCell, rowsFor, usesRestaurantPlan} from "./model.js";
+import {expandStory, issuesFor, isWorktop, levelWallSkin, nameIssue, neighborMask, paintCell, rowsFor, usesRestaurantPlan} from "./model.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, cls, text) => {
@@ -34,7 +34,8 @@ function notice(message = "") {
 }
 
 const key = "yook.story-editor.v1";
-let rules, art, catalog, story;
+const backupKey = key + ".backup";
+let rules, art, catalog, story, project, projectId, sourceId;
 let r = 0, l = 0, group = "Kitchen", brush = ".", focusCell = 0;
 let wallBrush = null;
 const detailBrush = {"#": null, ".": null};
@@ -49,14 +50,20 @@ const themeName = theme => catalog["restaurant." + rules.themes[theme].text].en.
     .replace(/(^| )\p{L}/gu, letter => letter.toUpperCase());
 const restaurantName = p => p.name?.en ?? themeName(p.theme);
 
-function snapshot() { return JSON.stringify({story, r, l}); }
+function snapshot() { return JSON.stringify({story, r, l, sourceId}); }
 function remember(before) {
     undo.push(before);
     if (undo.length > 60) undo.shift();
     redo.length = 0;
     notice();
 }
+function updateDraftStatus() {
+    $("source-change").hidden = sourceId === projectId;
+    try { $("restore-draft").hidden = !localStorage.getItem(backupKey); }
+    catch { $("restore-draft").hidden = true; }
+}
 function persist() {
+    updateDraftStatus();
     try {
         localStorage.setItem(key, snapshot());
         $("saved").textContent = "Saved locally";
@@ -75,7 +82,7 @@ function change(fn) {
 function restore(from, to) {
     if (!from.length) return;
     to.push(snapshot());
-    ({story, r, l} = JSON.parse(from.pop()));
+    ({story, r, l, sourceId} = JSON.parse(from.pop()));
     persist();
     notice();
     render();
@@ -114,18 +121,20 @@ function renderTree() {
     $("new-restaurant").disabled = stages().length >= rules.maxLevels;
 }
 
-function renderBoard() {
+function renderBoard(indices = null) {
     const rows = rowsFor(place(), stage(), rules);
     const native = usesRestaurantPlan(place(), stage(), rules);
     const defaultSkin = levelWallSkin(place(), stage(), rules);
-    Array.from($("board").children).forEach((node, i) => {
+    const cells = $("board").children;
+    for (const i of indices ?? Array.from(cells).keys()) {
+        const node = cells[i];
         const code = rows[Math.floor(i/10)][i%10];
         const skin = code === "#" ? (stage().wallSkins?.[i] ?? defaultSkin) : "original";
         let url;
         const detail = code === "#" ? stage().wallVariations?.[i] : stage().floorVariations?.[i];
         if (isWorktop(code)) url = art.station(code, neighborMask(rows,i), cabinetSkin());
         else if (code !== "#") url = art.floor(floorSkin(), detail);
-        else if (native && skin === "original" && !detail) url = art.boards[place().theme][i];
+        else if (native && skin === "original" && !detail) url = art.board(place().theme, i);
         else url = art.wall(skin,neighborMask(rows,i),detail);
         node.style.setProperty("--tile", `url("${url}")`);
         node.replaceChildren();
@@ -136,7 +145,7 @@ function renderBoard() {
         if (detail) node.title += " · " + (rules.wallVariations[detail] ?? rules.floorVariations[detail]);
         node.setAttribute("aria-label", node.title);
         node.tabIndex = focusCell === i ? 0 : -1;
-    });
+    }
 }
 
 function selectedWallSkin() { return wallBrush ?? levelWallSkin(place(), stage(), rules); }
@@ -144,7 +153,7 @@ function selectedWallSkin() { return wallBrush ?? levelWallSkin(place(), stage()
 function renderPalette() {
     const skin = selectedWallSkin();
     const original = usesRestaurantPlan(place(), stage(), rules) && !detailBrush["#"] ?
-        art.boards[place().theme][0] : art.wall("original",0,detailBrush["#"]);
+        art.board(place().theme, 0) : art.wall("original",0,detailBrush["#"]);
     const field = brush === "#" ? "wallVariations" : "floorVariations";
     $("detail-options").hidden = group !== "Kitchen" || !(brush in detailBrush);
     if (!$("detail-options").hidden) {
@@ -240,13 +249,35 @@ function render() {
     historyButtons();
 }
 
-let stroke;
-function draw(i) {
-    if (!paintCell(place(), stage(), rules, i, brush, wallBrush, detailBrush[brush] ?? null)) return;
-    renderBoard();
+let stroke, animation, refreshAll = false;
+const dirty = new Set();
+function markCell(i) {
+    dirty.add(i);
+    if (i%10) dirty.add(i-1);
+    if (i%10 < 9) dirty.add(i+1);
+    if (i >= 10) dirty.add(i-10);
+    if (i < 60) dirty.add(i+10);
+}
+function flushStroke() {
+    if (!animation) return;
+    cancelAnimationFrame(animation);
+    animation = null;
+    renderBoard(refreshAll ? null : dirty);
     renderIssues();
+    dirty.clear();
+    refreshAll = false;
+}
+function draw(i) {
+    const wasNative = usesRestaurantPlan(place(), stage(), rules);
+    const old = rules.unique.includes(brush) ? rowsFor(place(), stage(), rules).join("").indexOf(brush) : -1;
+    if (!paintCell(place(), stage(), rules, i, brush, wallBrush, detailBrush[brush] ?? null)) return;
+    markCell(i);
+    if (old >= 0) markCell(old);
+    if (wasNative !== usesRestaurantPlan(place(), stage(), rules)) refreshAll = true;
+    animation ??= requestAnimationFrame(flushStroke);
 }
 function finishStroke() {
+    flushStroke();
     if (stroke !== undefined && stroke !== snapshot()) {
         remember(stroke);
         persist();
@@ -446,7 +477,7 @@ async function importFile(e) {
     if (!file) return;
     try {
         const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
-        checkStructure(data, rules);
+        expandStory(data, rules);
         const issue = firstIssue(data);
         if (issue) throw new Error(issue.message);
         const count = data.restaurants.reduce((sum, p) => sum + p.levels.length, 0);
@@ -458,21 +489,48 @@ async function importFile(e) {
 }
 async function start() {
     [rules, story, catalog] = await Promise.all([json("kitchens.json"), json("story.json"), json("../textes.json")]);
-    checkStructure(story, rules);
+    const bytes = new TextEncoder().encode(JSON.stringify([story, rules]));
+    projectId = sourceId = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+        n => n.toString(16).padStart(2, "0")).join("");
+    project = structuredClone(expandStory(story, rules));
     art = await loadSprites(rules);
     let saved = false;
     try {
         const raw = localStorage.getItem(key);
         if (raw) {
             const draft = JSON.parse(raw);
-            checkStructure(draft.story, rules);
+            expandStory(draft.story, rules);
+            sourceId = draft.sourceId ?? null;
             story = draft.story;
             r = Number.isInteger(draft.r) && story.restaurants[draft.r] ? draft.r : 0;
             l = Number.isInteger(draft.l) && place().levels[draft.l] ? draft.l : 0;
             saved = true;
         }
     } catch { notice("The local draft could not be opened. Loaded the project campaign."); }
-    $("saved").textContent = saved ? "Saved locally" : "Project campaign";
+    $("saved").textContent = saved ? "Local draft" : "Project campaign";
+    $("keep").onclick = () => { sourceId = projectId; persist(); };
+    $("reload-project").onclick = () => {
+        // Keep the draft recoverable even after a reload or an expired undo history.
+        try { localStorage.setItem(backupKey, snapshot()); }
+        catch { notice("Could not back up this draft. The open campaign has been kept."); return; }
+        change(() => {
+            story = structuredClone(project);
+            sourceId = projectId;
+            r = l = 0;
+            wallBrush = null;
+        });
+    };
+    $("restore-draft").onclick = () => {
+        try {
+            const draft = JSON.parse(localStorage.getItem(backupKey));
+            expandStory(draft.story, rules);
+            change(() => {
+                ({story, r, l, sourceId} = draft);
+                wallBrush = null;
+            });
+        } catch { notice("This backup could not be opened."); }
+    };
+    updateDraftStatus();
     $("brand-chef").src = art.chef;
     $("export").disabled = $("import").disabled = false;
     $("export").onclick = exportStory;

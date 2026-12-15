@@ -5,92 +5,11 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
-from check_campaign import CARD_STARS_Y, arrows, kitchen, main_menu, medals, play, prepare_order, transition_frames
-from check_service import COMPLETE_SAVE, HUD_TEXT_Y, Pad, ROOT, POSTS, RESULT_PLATES_Y
-from localization import MENU_ALPHABET
-from menu_art import TOOLS, menu_shape, plan_label
+from menu_art import TOOLS
 from restaurant_art import layout
-
-
-def mask(tile):
-    pixels = tile.convert("RGB")
-    paper = pixels.getpixel((7,7))
-    return tuple(pixels.getpixel((x,y)) != paper for y in range(8) for x in range(8))
-
-
-def menu_letters():
-    with Image.open(ROOT / "assets/backgrounds/menu.png") as atlas:
-        return {ch: mask(atlas.crop((i%20*8,208+i//20*8,i%20*8+8,216+i//20*8)))
-                for i,ch in enumerate(MENU_ALPHABET)}
-
-
-class Editor(Pad):
-    letters = menu_letters()
-
-    def keys(self, *buttons):
-        for button in buttons:
-            self.tap(button)
-            self.frames(18)
-
-    def expect(self, x, y, string):
-        if x is None:
-            x = (20-len(string))//2
-        for i, ch in enumerate(string):
-            px, py = 8*(x+i), 8*y
-            assert mask(self.gb.screen.image.crop((px,py,px+8,py+8))) == self.letters[ch], (x,y,string,i)
-
-    def expect_plan_label(self, column, key):
-        x = column*80 + 24
-        image = self.gb.screen.image
-        for y, text in ((112, "editor.cell" if column else "editor.tool"), (128, key)):
-            data = plan_label(self.text(text), heading=y==112)
-            paper = image.getpixel((x,y))
-            for tile in range(14):
-                for row in range(8):
-                    offset = tile*16+row*2
-                    bits = data[offset] | data[offset+1]
-                    for col in range(8):
-                        pixel = image.getpixel((x+tile%7*8+col,y+tile//7*8+row))
-                        assert (pixel!=paper) == bool(bits & (128>>col)), (column,text,tile,row,col)
-
-    def expect_title(self, text):
-        image = self.gb.screen.image.convert("RGB")
-        paper = image.getpixel((0,72))
-        actual = image.crop((16,72,144,88))
-        expected = Image.new("L",actual.size,0)
-        widths = [6 if ch==" " else 10 for ch in text]
-        gap = min(2,(128-sum(widths))//max(1,len(text)-1))
-        x = (128-sum(widths)-gap*(len(text)-1))//2
-        for ch,width in zip(text,widths):
-            for row, bits in enumerate(bytes.fromhex(menu_shape(ch))):
-                for col in range(5):
-                    if bits & (16 >> col):
-                        expected.paste(1, (x+2*col, 1+2*row, x+2*col+2, 3+2*row))
-            x += width+gap
-        assert all((actual.getpixel((x,y))!=paper)==bool(expected.getpixel((x,y)))
-                   for y in range(actual.height) for x in range(actual.width)), text
-
-    def boot(self):
-        self.frames(230)
-        self.keys("start")
-        self.expect_title(self.text("menu.story"))
-        self.keys("right")
-        self.expect_title(self.text("menu.multi"))
-        self.keys("right")
-        self.expect_title(self.text("menu.editor"))
-        self.keys("a")
-        self.expect(None,1,self.text("menu.editor"))
-
-    def paint(self, code, x, y):
-        self.keys("select")
-        target = ".#@GXIJTDMCBSAKNLURPFHVW".index(code)
-        self.keys(*(["down" if target>self.brush else "up"]*abs(target-self.brush)))
-        self.brush = target
-        self.keys("a")
-        self.keys(*(["right" if x>self.cx else "left"]*abs(x-self.cx)))
-        self.keys(*(["down" if y>self.cy else "up"]*abs(y-self.cy)))
-        self.cx, self.cy = x, y
-        self.keys("a")
+from rom_support import (CARD_STARS_Y, COMPLETE_SAVE, HUD_TEXT_Y, POSTS, RESULT_PLATES_Y, ROOT,
+                         Editor, Pad, arrows, battery_after, kitchen, main_menu, medals, play,
+                         prepare_order, revision, transition_frames, truck_data, workshop_save)
 
 
 def test_plan_previews(rom):
@@ -364,10 +283,7 @@ def test_workshop(rom):
     p.keys("b")
     p.frames(30)
     medals(p,CARD_STARS_Y,3)
-    battery=BytesIO()
-    p.gb.stop(ram_file=battery)
-    battery.seek(0)
-    p=Editor(rom,save=battery)
+    p=Editor(rom, save=battery_after(p))
     p.boot()
     medals(p,CARD_STARS_Y,3)
     p.keys("a","down","down","a","b")  # Duplicate into a separate draft.
@@ -403,6 +319,61 @@ def test_workshop(rom):
     print("Editor, validation, undo, six mixed recipes, test timing, publication, shared stars, copy, order and cold boot verified.")
 
 
+def test_ticket_swap(rom):
+    for orders, expected in (((16,16), 3), ((16,19), 0)):
+        original = workshop_save(revision(truck_data(orders=orders, stars=3), 9))
+        p = Editor(rom, save=original)
+        p.boot()
+        medals(p, CARD_STARS_Y, 3)
+        p.keys("a","down","a","down","down","a")
+        arrow = p.snap((8,56,16,64))
+        p.keys("right")
+        assert p.snap((8,64,16,72)) == arrow
+        p.keys("b","b")
+        medals(p, CARD_STARS_Y, expected)
+        battery = battery_after(p)
+        assert (battery.getvalue() == original.getvalue()) == bool(expected)
+        p = Editor(rom, save=battery)
+        try:
+            p.boot()
+            p.expect(None, 2, p.text("editor.published" if expected else "editor.draft"))
+            medals(p, CARD_STARS_Y, expected)
+        finally:
+            p.gb.stop(False)
+    print("Moving identical tickets preserves publication, stars and battery. Different tickets reset them.")
+
+
+def test_plans(rom):
+    for case in json.loads((ROOT / "tests/plans.json").read_text()):
+        p = Editor(rom, save=workshop_save(revision(truck_data(rows=case["rows"]), 1)))
+        try:
+            p.boot()
+            p.keys("a","a")
+            p.frames(45)
+            if case["valid"]:
+                assert p.clock() == 120, case
+            else:
+                p.expect(None, 1, p.text("editor.incomplete"))
+        finally:
+            p.gb.stop(False)
+    print("Shared valid and unfinished kitchen corpus verified on cartridge.")
+
+
+def test_revisions(rom):
+    old = revision(truck_data(name="OLD", stars=2), 255)
+    new = revision(truck_data(name="NEW", stars=3), 0)
+    for records, expected in (((old, new), "NEW"), ((new, old), "NEW"),
+                              ((old, b"\0" + new[1:]), "OLD"), ((old, new[:80]), "OLD")):
+        p = Editor(rom, save=workshop_save(*records))
+        try:
+            p.boot()
+            p.expect_title(expected)
+            medals(p, CARD_STARS_Y, 3 if expected == "NEW" else 2)
+        finally:
+            p.gb.stop(False)
+    print("Interrupted writes and generation rollover verified.")
+
+
 def test_published_selection(rom):
     p = Editor(rom)
     try:
@@ -431,10 +402,7 @@ def test_legacy_appearance(rom):
     start = 9+3*98
     data[start:start+98] = (b"OLD QUAY".ljust(13,b"\0") + "".join(layout("quay")).encode() +
                             bytes([120,80,100,2,5,6,0,0,0,0,0,0,3,1,3]))
-    total = 0x5931 + 17
-    for byte in data:
-        total = (((total << 5) | (total >> 11)) + byte) & 0xffff
-    record = bytes([0xc7,1,17]) + total.to_bytes(2,"little") + data
+    record = revision(data, 17, version=1)
     save = bytearray(32768)
     save[256:256+len(record)] = record
     p = Editor(rom,save=BytesIO(save))
@@ -524,6 +492,9 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom",type=Path)
     rom=parser.parse_args().rom
+    test_ticket_swap(rom)
+    test_revisions(rom)
+    test_plans(rom)
     test_plan_previews(rom)
     test_soup_animation(rom)
     test_grill_animation(rom)

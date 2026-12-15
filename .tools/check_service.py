@@ -1,6 +1,5 @@
 """Play the release ROM with controller inputs. Optionally replay in BGB at 1x."""
 import argparse
-from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -8,171 +7,12 @@ import subprocess
 import tempfile
 
 from PIL import Image
-from pyboy import PyBoy
-
-from draw_art import FLOOR, HUD_TEXT_Y, LETTERS
-from localization import load_catalog
-
-CATALOG = load_catalog()
+from rom_support import (BGB_MASK, COMPLETE_SAVE, HUD_TEXT_Y, RESULT_PLATES_Y, RESULT_TIME_Y, ROOT,
+                         Editor, Pad, kitchen, medals, prepare_order, read_digit, revision, route, truck_data, workshop_save)
 
 
-ROOT = Path(__file__).resolve().parents[1]
-COMPLETE_SAVE = ROOT/"tests/saves/Yook.sav"
-DELTAS = {"up": (0,-1), "down": (0,1), "left": (-1,0), "right": (1,0)}
-POSTS = {"tomato": ((2,1),"up"), "board": ((4,1),"up"), "cucumber": ((6,1),"up"),
-         "pot": ((1,2),"left"), "bowls": ((1,1),"left"), "counter": ((1,4),"left"),
-         "plates": ((1,5),"left"), "pass": ((8,2),"right"),
-         "island_left": ((4,2),"down"), "island_right": ((5,4),"up"),
-         "bin": ((8,4),"right")}
-BGB_MASK = {"a": 1, "b": 2, "select": 4, "start": 8, "right": 16, "left": 32, "up": 64, "down": 128}
-RESULT_PLATES_Y = 96
-RESULT_TIME_Y = 120
-
-
-def route(start, goal, floor=FLOOR):
-    queue = deque([(start, [])])
-    visited = {start}
-    while queue:
-        (x,y), path = queue.popleft()
-        if (x,y) == goal:
-            return path
-        for key,(dx,dy) in DELTAS.items():
-            pos = x+dx, y+dy
-            if pos not in visited and floor[pos[1]][pos[0]] in ".@":
-                queue.append((pos,path+[key]))
-                visited.add(pos)
-    raise ValueError(f"Unreachable station at {goal}")
-
-
-class Pad:
-    def __init__(self, rom, audio=False, save=None):
-        self.lang = "en" if Path(rom).stem.endswith("-en") else "fr"
-        self.gb = PyBoy(str(rom), window="null", sound_emulated=audio,
-                        ram_file=BytesIO(bytes(32768)) if save is None else save)
-        self.gb.set_emulation_speed(0)
-        self.demo = bytearray()
-        self.position = (4,5)
-        self.floor, self.posts = FLOOR, POSTS
-
-    def text(self, key, **values):
-        return CATALOG[key][self.lang].format(**values)
-
-    def frames(self, n, key=None):
-        if key:
-            self.gb.button_press(key)
-        self.gb.tick(n, True)
-        self.demo.extend([BGB_MASK.get(key,0)]*n)
-        if key:
-            self.gb.button_release(key)
-
-    def tap(self, key):
-        self.frames(3,key)
-        self.frames(3)
-
-    def book_key(self, key):
-        self.tap(key)
-        self.frames(8)  # Wait for the window tile upload to reach the LCD.
-
-    def go(self, post):
-        goal, facing = self.posts[post]
-        for direction in route(self.position, goal, self.floor):
-            self.frames(9,direction)
-        self.position = goal
-        self.frames(3,facing)
-        self.frames(3)
-        expected = (goal[0]*16,goal[1]*16)
-        sprites=[self.gb.get_sprite(i) for i in range(2)]
-        actual = min(s.x for s in sprites), min(s.y for s in sprites)
-        assert actual == expected, (post, expected, actual)
-
-    def snap(self, rect):
-        return self.gb.screen.image.crop(rect).convert("RGB").tobytes()
-
-    def number(self,x,y):
-        return read_digit(self.gb.screen.image,x,y)
-
-    def clock(self):
-        return self.number(16,HUD_TEXT_Y)*60+self.number(32,HUD_TEXT_Y)*10+self.number(40,HUD_TEXT_Y)
-
-    def start(self):
-        self.frames(220)
-        self.tap("start")
-        self.frames(32)
-        for key in ("a","right","right","a"):  # Campaign, Le Phare, first service
-            self.tap(key)
-        self.level_screen = self.gb.screen.image.tobytes()
-        self.tap("a")
-        self.frames(40)
-        assert self.clock()==120
-        self.initial_screen=self.gb.screen.image.convert("RGB").tobytes()
-
-    def take(self,post):
-        self.go(post)
-        self.tap("a")
-
-    def prepare(self, veg):
-        self.take(veg)
-        self.take("board")
-        self.frames(62,"b")
-        self.frames(2)
-        # The finished board or mixing bowl should stay still until pickup.
-        (x,y), facing = self.posts["board"]
-        dx,dy = DELTAS[facing]
-        x,y = (x+dx)*16, (y+dy)*16
-        fixture = (x,y,x+16,y+16)
-        ready = self.snap(fixture)
-        self.frames(6)
-        assert self.snap(fixture) == ready, (veg, "Finished preparation changed before pickup")
-        self.tap("a")
-
-    def salad(self):
-        self.take("plates")
-        self.take("counter")
-        self.prepare("tomato")
-        self.take("counter")
-        self.prepare("cucumber")
-        self.take("counter")
-        self.tap("a")
-
-    def start_soup(self):
-        self.prepare("tomato")
-        self.take("pot")
-
-    def collect_soup(self):
-        self.take("bowls")
-        self.take("pot")
-
-    def serve(self, count, deadline_check=False, ticket_x=None):
-        self.go("pass")
-        if deadline_check:
-            last_instant(self)
-        self.tap("a")
-        if ticket_x is not None:
-            # Only the small rising pictogram remains in the served slot.
-            assert self.gb.screen.image.crop((ticket_x+16,112,ticket_x+48,128)).getcolors(1)
-            assert not self.gb.screen.image.crop((ticket_x,112,ticket_x+16,128)).getcolors(1)
-        self.frames(32)
-        if count==6:
-            assert self.number(112,RESULT_PLATES_Y)==6
-        else:
-            assert self.number(64,HUD_TEXT_Y)==count
-            if count==5:
-                # The last order occupies the left slot. The right slot is empty.
-                assert self.gb.screen.image.crop((112,112,160,128)).getcolors(1)
-
-
-def read_digit(image,x,y):
-    image=image.convert("RGB")
-    bg=image.getpixel((x,y))
-    rows=[sum((image.getpixel((x+1+i,y+j))!=bg) << (4-i) for i in range(5)) for j in range(7)]
-    for n in range(10):
-        if rows == list(bytes.fromhex(LETTERS[str(n)])):
-            return n
-    raise AssertionError(f"Unreadable digit at {(x,y)}: {rows}")
-
-
-def last_instant(p):
-    # Branch from the real controller run with the sixth dish already at the pass.
+def last_instant(p, target=6, test_seconds=None):
+    # Branch from the real controller run with the final dish already at the pass.
     # Restore the original state afterwards so the BGB recording is uninterrupted.
     original, last_second = BytesIO(), BytesIO()
     p.gb.save_state(original)
@@ -193,16 +33,36 @@ def last_instant(p):
     lo, hi = 0, 62
     while hi-lo>1:
         frame=(lo+hi)//2
-        if score_after_delay(frame)==6:
+        if score_after_delay(frame)==target:
             lo=frame
         else:
             hi=frame
-    assert 55<=lo<=60 and score_after_delay(lo)==6
-    assert all(p.number(x,RESULT_TIME_Y)==0 for x in (112,128,136))
-    assert score_after_delay(hi)==5
+    assert 55 <= lo <= 60
+    for delay in (lo-1, lo):
+        assert score_after_delay(delay) == target
+        medals(p, 64, 1)
+        elapsed = sum(p.number(x, RESULT_TIME_Y)*m for x, m in ((112,60),(128,10),(136,1)))
+        assert elapsed == (test_seconds if test_seconds else lo-delay), (delay, elapsed)
+    assert score_after_delay(hi) == target-1
     original.seek(0)
     p.gb.load_state(original)
-    print("Final frame wins at 0:00. One frame later the ferry leaves at 5/6.")
+    print(f"Final frame at {test_seconds or 120}s: one star, next frame expires.")
+
+
+def trial_deadline(rom, seconds):
+    # Use the save ABI to exercise 255s, above the workshop slider's 250s limit.
+    p = Editor(rom, save=workshop_save(revision(truck_data(seconds=seconds), 1)))
+    try:
+        p.boot()
+        p.keys("a", "a")
+        p.frames(45)
+        kitchen(p, "P")
+        assert p.clock() == seconds
+        prepare_order(p, "P")
+        p.go("pass")
+        last_instant(p, 1, seconds)
+    finally:
+        p.gb.stop(False)
 
 
 def victory(p):
@@ -246,7 +106,7 @@ def victory(p):
             p.collect_soup()
         else:
             p.salad()
-        p.serve(count,deadline_check=count==6)
+        p.serve(count,deadline_check=last_instant if count==6 else None)
     image=p.gb.screen.image
     minutes,tens,units=(read_digit(image,x,RESULT_TIME_Y) for x in (112,128,136))
     remaining=minutes*60+tens*10+units
@@ -556,6 +416,8 @@ if __name__=="__main__":
     parser.add_argument("--bgb",action="store_true")
     args=parser.parse_args()
     rom=args.rom.resolve()
+    for seconds in (120, 255):
+        trial_deadline(rom, seconds)
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(max_workers=2) as pool:
         replays=[]
         for name,run in [("pause",pause_menu),("cuisson",cooking),("signaux",signals),("victoire",victory),("depart",expire)]:

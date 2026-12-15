@@ -16,6 +16,55 @@ from story_campaign import compile_story, read
 from story_editor import EditorFiles
 
 
+def defaults_and_drafts(page, url):
+    page.goto(url)
+    page.locator("#workspace").wait_for()
+    cases = read(ROOT / "tests/plans.json")
+    page.evaluate("""async cases => {
+        const {checkStructure, issuesFor, expandStory} = await import("./model.js");
+        const rules = await (await fetch("kitchens.json")).json();
+        for (const test of cases) {
+            const level = {slot:0, seconds:120, twoStars:5, threeStars:3, orders:["HOT_PANINI"], layout:test.rows};
+            const place = {theme:"food_truck", levels:[level]};
+            checkStructure({version:1, restaurants:[place]}, rules);
+            if ((!issuesFor(place,level,rules).length) !== test.valid) throw Error(test.name);
+        }
+        const data = expandStory(await (await fetch("story.json")).json(), rules);
+        const truck = data.restaurants[1];
+        delete truck.levels[0].floorVariations[60];
+        if (truck.layout || truck.levels[1].floorVariations[60] !== "road") throw Error("shared defaults");
+    }""", cases)
+    page.locator("#seconds").fill("117")
+    page.reload()
+    page.locator("#workspace").wait_for()
+    assert page.locator("#source-change").is_hidden()
+    assert page.locator("#seconds").input_value() == "117"
+    page.evaluate("""() => {
+        const key = "yook.story-editor.v1";
+        const draft = JSON.parse(localStorage.getItem(key));
+        delete draft.sourceId;
+        localStorage.setItem(key, JSON.stringify(draft));
+    }""")
+    page.reload()
+    page.locator("#reload-project").click()
+    assert page.locator("#seconds").input_value() == "110"
+    page.reload()
+    page.locator("#restore-draft").click()
+    assert page.locator("#seconds").input_value() == "117"
+    page.locator("#keep").click()
+    page.route("**/story.json", lambda route: route.fulfill(json={
+        "version":1, "restaurants":[{"theme":"food_truck", "levels":[{
+            "slot":12, "seconds":93, "threeStars":40, "twoStars":72, "orders":["HOT_PANINI"]}]}]}))
+    page.reload()
+    page.locator("#source-change").wait_for()
+    assert page.locator("#seconds").input_value() == "117"
+    page.locator("#keep").click()
+    page.reload()
+    page.locator("#workspace").wait_for()
+    assert page.locator("#source-change").is_hidden()
+    assert page.locator("#seconds").input_value() == "117"
+
+
 def wall_skins(page, url, folder):
     page.goto(url)
     cells = page.locator(".cell")
@@ -341,6 +390,7 @@ if __name__ == "__main__":
                 round_trip(browser.new_page(), url, Path(tmp))
                 wall_skins(browser.new_page(), url, Path(tmp))
                 appearance(browser.new_page(), url, Path(tmp))
+                defaults_and_drafts(browser.new_page(), url)
                 browser.close()
         finally:
             server.shutdown()
