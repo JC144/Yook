@@ -4,8 +4,12 @@
 #include "screen_tiles.h"
 #include <string.h>
 
-#define MENU_FONT_ROWS 3
-extern UBYTE menu_glyphs[20*MENU_FONT_ROWS], menu_glyph_attrs[20*MENU_FONT_ROWS];
+#define MENU_GLYPHS 45
+extern UBYTE menu_glyphs[MENU_GLYPHS], menu_glyph_attrs[MENU_GLYPHS];
+// Synchronous menu draws only. Neither uploader calls another draw or runs
+// in an ISR. A title needs eight scanlines per column, a row just two.
+#define MENU_SCRATCH_BYTES (20 * 8)
+extern UBYTE menu_scratch[MENU_SCRATCH_BYTES];
 
 // Glyph indices match MENU_ALPHABET in the atlas generator.
 static UBYTE menu_glyph(UBYTE c) {
@@ -27,7 +31,8 @@ static UBYTE menu_glyph(UBYTE c) {
 // Preserve the atlas tile's flips and VRAM bank when tinting a menu row.
 enum menu_ink { PAPER_INK, PAPRIKA_INK, SAGE_INK };
 static void menu_line(UBYTE x, UBYTE y, const char *s, UBYTE ink) {
-    UBYTE tiles[20], attrs[20], n = 0;
+    UBYTE *tiles = menu_scratch, *attrs = menu_scratch + 20;
+    UBYTE n = 0;
     while (*s && x+n < 20) {
         UBYTE tile = menu_glyph(*s++);
         tiles[n] = menu_glyphs[tile];

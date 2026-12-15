@@ -29,7 +29,8 @@ static const struct { UBYTE page, icon; const char *title; } main_choices[] = {
 #define MAIN_COUNT (sizeof(main_choices) / sizeof(main_choices[0]))
 
 UBYTE menu_destination, restaurant, earned_stars;
-UBYTE menu_glyphs[20*MENU_FONT_ROWS], menu_glyph_attrs[20*MENU_FONT_ROWS];
+UBYTE menu_glyphs[MENU_GLYPHS], menu_glyph_attrs[MENU_GLYPHS];
+UBYTE menu_scratch[MENU_SCRATCH_BYTES];
 service_level_t active_level;
 static UBYTE page, main_item, restaurant_index, level, confirm_erase, just_erased;
 static UBYTE reveal_time, pulse_time, result_frames;
@@ -53,11 +54,55 @@ typedef struct { UINT32 signature; UBYTE stars[STORY_SAVE_BYTES]; UWORD music; }
 #include "legacy_medals.h"
 #define MEDAL_SIGNATURE 0x334B4F59UL
 #define SAVED_REVISIONS ((volatile UINT32 *)MEDAL_REVISIONS_ADDR)
-typedef char check_medal_bounds[(MEDAL_REVISIONS_ADDR + sizeof(legacy_medals) <= 0xC000u) ? 1 : -1];
+// Write-ahead log in bank zero after the v3 owner table. The packed bytes
+// also cover a complete erase. Replaying a migration is idempotent even
+// if the v3 signature was only partly written. Music stays outside the log.
+typedef struct {
+    UBYTE migrate, slot;
+    UINT32 owner;
+    UBYTE stars[STORY_SAVE_BYTES];
+} medal_update_t;
+typedef struct {
+    UBYTE committed;
+    medal_update_t update;
+    UWORD checksum;
+} medal_log_t;
+#define MEDAL_LOG_ADDR 0xB200u
+#define MEDAL_LOG ((volatile medal_log_t *)MEDAL_LOG_ADDR)
+#define MEDAL_COMMIT 0xD4
+#define ERASE_SLOT (4 * STORY_SAVE_BYTES)
+typedef char check_medal_bounds[(sizeof(campaign_save_t) <= 0x100u &&
+    MEDAL_REVISIONS_ADDR + sizeof(legacy_medals) <= MEDAL_LOG_ADDR &&
+    MEDAL_LOG_ADDR + sizeof(medal_log_t) <= 0xC000u &&
+    sizeof(legacy_medals) == ERASE_SLOT * sizeof(UINT32)) ? 1 : -1];
 static UBYTE best[STORY_SAVE_BYTES];
+
+static UWORD medal_checksum(void) {
+    volatile UBYTE *p = (volatile UBYTE *)&MEDAL_LOG->update;
+    UWORD sum = 0x594D;
+    for (UBYTE i = 0; i < sizeof(medal_update_t); i++) {
+        sum = (sum << 5) | (sum >> 11);
+        sum += *p++;
+    }
+    return sum;
+}
+
+static void apply_medals(void) {
+    volatile medal_update_t *u = &MEDAL_LOG->update;
+    if (MEDAL_LOG->committed != MEDAL_COMMIT || u->slot > ERASE_SLOT ||
+        u->migrate > 1 || MEDAL_LOG->checksum != medal_checksum()) return;
+    if (u->migrate) memcpy((void *)SAVED_REVISIONS, legacy_medals, sizeof(legacy_medals));
+    if (u->slot < ERASE_SLOT) SAVED_REVISIONS[u->slot] = u->owner;
+    memcpy((void *)CAMPAIGN_SAVE->stars, (const void *)u->stars, sizeof(best));
+    // Only migration changes the signature. Keep the 32-bit store in a
+    // separate block: SDCC can reuse its incremented L for the next byte.
+    if (u->migrate) CAMPAIGN_SAVE->signature = MEDAL_SIGNATURE;
+    MEDAL_LOG->committed = 0;
+}
 
 static void load_medals(void) {
     SWITCH_RAM(0);
+    apply_medals();
     memset(best, 0, sizeof(best));
     if (CAMPAIGN_SAVE->signature == MEDAL_SIGNATURE || CAMPAIGN_SAVE->signature == 0x324B4F59UL)
         memcpy(best, (const void *)CAMPAIGN_SAVE->stars, sizeof(best));
@@ -74,13 +119,15 @@ static void load_medals(void) {
 
 static void save_medals(UBYTE stage) {
     SWITCH_RAM(0);
-    // Migrate on the first write. Unplayed and absent slots retain their owners.
-    if (CAMPAIGN_SAVE->signature != MEDAL_SIGNATURE)
-        memcpy((void *)SAVED_REVISIONS, legacy_medals, sizeof(legacy_medals));
-    if (stage < STORY_LEVELS)
-        SAVED_REVISIONS[story_levels[stage].slot] = story_levels[stage].revision;
-    memcpy((void *)CAMPAIGN_SAVE->stars, best, sizeof(best));
-    CAMPAIGN_SAVE->signature = MEDAL_SIGNATURE;
+    volatile medal_update_t *u = &MEDAL_LOG->update;
+    MEDAL_LOG->committed = 0;
+    u->migrate = CAMPAIGN_SAVE->signature != MEDAL_SIGNATURE;
+    u->slot = stage < STORY_LEVELS ? story_levels[stage].slot : ERASE_SLOT;
+    u->owner = stage < STORY_LEVELS ? story_levels[stage].revision : 0;
+    memcpy((void *)u->stars, best, sizeof(best));
+    MEDAL_LOG->checksum = medal_checksum();
+    MEDAL_LOG->committed = MEDAL_COMMIT;
+    apply_medals();
 }
 
 static UBYTE stars_at(UBYTE stage) {
@@ -153,6 +200,14 @@ void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED {
     }
 }
 
+void fixed_camera(void) BANKED {
+    camera_settings = CAMERA_UNLOCKED;
+    camera_x = PX_TO_SUBPX(80);
+    camera_y = PX_TO_SUBPX(72);
+    // Load the viewport at its final position before stamping the selected service's HUD.
+    scroll_update();
+}
+
 void title_init(void) BANKED {
     coop_stop();
     fixed_camera();
@@ -195,7 +250,7 @@ void title_tick(void) BANKED {
 
 // Keep a two-tile margin even for 12-letter names.
 static void large_title(const char *title) {
-    static UBYTE ink[20*8]; // Eight bytes per tile column, seven rows of letter shapes.
+    UBYTE *ink = menu_scratch;
     UBYTE len = strlen(title), width = 0, gap = 2;
     for (UBYTE i=0; i<len; i++) width += title[i]==' ' ? 6 : 10;
     if (len) {
@@ -204,7 +259,7 @@ static void large_title(const char *title) {
     }
     UBYTE x = (160-width)/2;
     UBYTE first = x>>3, end = (x+width+7)>>3;
-    memset(ink,0,sizeof(ink));
+    memset(ink,0,sizeof(menu_scratch));
     for (; *title; title++) {
         if (*title==' ') { x += 6+gap; continue; }
         const UWORD *shape = title_letters[menu_glyph(*title)];
@@ -370,10 +425,11 @@ void menu_init(void) BANKED {
     music_hurry = FALSE;
     pause_theme(music_muted);
     fixed_camera();
-    for (UBYTE row = 0; row < MENU_FONT_ROWS; row++) {
-        UWORD offset = (UWORD)(26 + row) * image_tile_width;
-        MemcpyBanked(menu_glyphs + row*20, image_ptr + offset, 20, image_bank);
-        MemcpyBanked(menu_glyph_attrs + row*20, image_attr_ptr + offset, 20, image_attr_bank);
+    for (UBYTE pos = 0; pos < MENU_GLYPHS; pos += 20) {
+        UWORD offset = (UWORD)(26 + pos/20) * image_tile_width;
+        UBYTE n = MENU_GLYPHS - pos < 20 ? MENU_GLYPHS - pos : 20;
+        MemcpyBanked(menu_glyphs + pos, image_ptr + offset, n, image_bank);
+        MemcpyBanked(menu_glyph_attrs + pos, image_attr_ptr + offset, n, image_attr_bank);
     }
     menu_destination = STAY;
     result_frames = 0;
@@ -409,29 +465,30 @@ static void redraw_card(UBYTE previous_page) {
     set_bkg_palette(0, 8, &BkgPalette[0].c0);
 }
 
+static void lobby_tick(UBYTE previous_page) {
+    UBYTE status = coop_lobby();
+    if (INPUT_B_PRESSED || status == COOP_LEFT) {
+        if (coop_role) coop_leave();
+        page = join_game ? LINK_ROLE : LEVEL;
+        redraw_card(previous_page);
+    } else if (status == COOP_MISMATCH && page != LINK_ERROR) {
+        page = LINK_ERROR;
+        redraw_card(previous_page);
+    } else if (status == COOP_STEP) {
+        restaurant_index = 0;
+        while (restaurant_index+1 < STORY_RESTAURANTS && story_places[restaurant_index+1].first <= coop_stage)
+            restaurant_index++;
+        level = coop_stage - story_places[restaurant_index].first;
+        select_level();
+        page = LINK_ROLE;
+        menu_destination = ACCEPT;
+    }
+}
+
 void menu_tick(void) BANKED {
     UBYTE *index = &main_item, count = MAIN_COUNT;
     UBYTE previous_page = page;
-    if (page == LINK_WAIT || page == LINK_ERROR) {
-        UBYTE status = coop_lobby();
-        if (INPUT_B_PRESSED || status == COOP_LEFT) {
-            if (coop_role) coop_leave();
-            page = join_game ? LINK_ROLE : LEVEL;
-            redraw_card(previous_page);
-        } else if (status == COOP_MISMATCH && page != LINK_ERROR) {
-            page = LINK_ERROR;
-            redraw_card(previous_page);
-        } else if (status == COOP_STEP) {
-            restaurant_index = 0;
-            while (restaurant_index+1 < STORY_RESTAURANTS && story_places[restaurant_index+1].first <= coop_stage)
-                restaurant_index++;
-            level = coop_stage - story_places[restaurant_index].first;
-            select_level();
-            page = LINK_ROLE;
-            menu_destination = ACCEPT;
-        }
-        return;
-    }
+    if (page == LINK_WAIT || page == LINK_ERROR) { lobby_tick(previous_page); return; }
     if (page == WORKSHOP) {
         UBYTE action = workshop_tick();
         if (action == LAUNCH_DESIGN) menu_destination = ACCEPT;

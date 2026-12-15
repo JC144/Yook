@@ -3,9 +3,39 @@ import argparse
 from io import BytesIO
 from pathlib import Path
 import sys
+import tempfile
+import tracemalloc
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".tools"))
 from rom_support import COMPLETE_SAVE, Editor, Pad
+
+
+def recording(rom):
+    import numpy as np
+    from record_yook import record, downbeats, hz
+    # Two onsets exactly on block boundaries, separated by silence.
+    samples = np.zeros(65537, dtype=np.int8)
+    samples[32768::32768] = 1
+    assert list(downbeats(samples, 32768)) == [65536]
+    with tempfile.TemporaryDirectory() as tmp:
+        output = Path(tmp) / "title.s8"
+        tracemalloc.start()
+        try:
+            record(rom, output)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        print(f"Recorder peak {peak/2**20:.1f} MiB in traced allocations")
+        assert peak < 64 * 2**20
+        data = output.read_bytes()
+        assert 56*hz < len(data) < 64*hz and data[0] != 0
+        try:
+            record(rom, output)
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError("Overwrote an existing recording")
+        assert output.read_bytes() == data
 
 
 def audible_frames(p, count):
@@ -24,14 +54,16 @@ def switch_music(rom, battery, was_on):
     updated = BytesIO()
     try:
         p.frames(155)  # Past the emulator boot sound.
-        assert (audible_frames(p, 90) > 0) == was_on
+        audible = audible_frames(p, 90)
+        assert (audible > 0) == was_on
         p.keys("start", "right", "right", "right", "a")
         p.expect_title(p.text("settings.music"))
         p.expect(None, 13, p.text("settings.music_on" if was_on else "settings.music_off"))
         assert p.gb.screen.image.crop((0, 120, 160, 144)).getcolors(1), "Music footer should be blank"
         p.tap("a")
         p.expect(None, 13, p.text("settings.music_off" if was_on else "settings.music_on"))
-        assert (audible_frames(p, 90) > 0) != was_on
+        audible = audible_frames(p, 90)
+        assert (audible > 0) != was_on
     finally:
         p.gb.stop(ram_file=updated)
     return updated.getvalue()
@@ -41,10 +73,12 @@ def service_cues(rom, battery, enabled):
     p = Pad(rom, audio=True, save=BytesIO(battery))
     try:
         p.start()  # Still able to select the unlocked lighthouse on a legacy save.
-        assert (audible_frames(p, 90) > 0) == enabled
+        audible = audible_frames(p, 90)
+        assert (audible > 0) == enabled
         p.tap("a")  # Rejected action on an empty tile, pulse 2.
         assert p.gb.memory[0xff17] == 0xe2
-        assert audible_frames(p, 18) == 18
+        audible = audible_frames(p, 18)
+        assert audible == 18
         assert p.gb.memory[0xff17] == 0xe2
         p.start_soup()
         p.frames(480)
@@ -52,14 +86,18 @@ def service_cues(rom, battery, enabled):
         p.go("pass")
         p.tap("a")  # Two delivery notes on pulse 1.
         assert p.gb.memory[0xff12] == 0xd2
-        assert audible_frames(p, 21) == 21
+        audible = audible_frames(p, 21)
+        assert audible == 21
         assert p.gb.memory[0xff12] == 0xd2
         p.frames(45)
-        assert (audible_frames(p, 90) > 0) == enabled
+        audible = audible_frames(p, 90)
+        assert (audible > 0) == enabled
         p.tap("start")
-        assert audible_frames(p, 90) == 0
+        audible = audible_frames(p, 90)
+        assert audible == 0
         p.tap("start")
-        assert (audible_frames(p, 90) > 0) == enabled
+        audible = audible_frames(p, 90)
+        assert (audible > 0) == enabled
     finally:
         p.gb.stop(False)
 
@@ -86,10 +124,12 @@ def tempo(rom, battery):
             matches = sum(notes[change+i] == notes[change-loop+round(i*speed)] for i in interval)
             assert matches > len(interval)*0.90, (speed, matches)
         p.frames(60)
-        assert audible_frames(p, 60) == 0  # Timeout screen.
+        audible = audible_frames(p, 60)
+        assert audible == 0  # Timeout screen.
         p.tap("b")
         p.frames(60)
-        assert audible_frames(p, 90) > 0
+        audible = audible_frames(p, 90)
+        assert audible > 0
     finally:
         p.gb.stop(False)
 
@@ -105,4 +145,5 @@ if __name__ == "__main__":
     assert restored == original
     service_cues(rom, restored, True)
     tempo(rom, restored)
+    recording(rom)
     print("Music preference, cold boot, effects, pause, final ten seconds and menu return verified.")

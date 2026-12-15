@@ -213,6 +213,7 @@ def rule_header(rules):
         return "TXT_" + key.upper().replace(".", "_")
     lines = ["// Generated from story-editor/kitchens.json.", "#ifndef YOOK_RULES_H", "#define YOOK_RULES_H",
              f"#define DISH_COUNT {len(dishes)}", f'#define UNIQUE_TOOLS "{rules["unique"]}"',
+             '#define PLAN_TOOLS "' + "".join(code for code, _ in tool_list(rules)) + '"',
              "#define DISHES {" + ", ".join(dishes) + "}",
              "#define IS_DISH(item) (" + " || ".join("(item) == " + d for d in dishes) + ")",
              "#define DISH_NEEDS {" + ", ".join(c_literal(rules["recipes"][k]["needs"]) for k in dishes) + "}",

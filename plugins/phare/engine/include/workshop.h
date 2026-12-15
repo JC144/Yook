@@ -19,6 +19,8 @@ typedef struct {
 } kitchen_design_t;
 
 extern kitchen_design_t design;
+#define terrain_detail(cell) ((design.details[(cell) >> 2] >> (((cell) & 3)*2)) & 3)
+
 extern UBYTE workshop_play, workshop_elapsed;
 enum workshop_mode { BUILTIN_SERVICE, DESIGN_TEST, DESIGN_SERVICE };
 enum workshop_action { EDITING, CLOSE_WORKSHOP, LAUNCH_DESIGN, REDRAW_WORKSHOP };

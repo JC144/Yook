@@ -1,4 +1,5 @@
 import {json, loadSprites} from "./sprites.js";
+import {DraftStore} from "./drafts.js";
 import {expandStory, issuesFor, isWorktop, levelWallSkin, nameIssue, neighborMask, paintCell, rowsFor, usesRestaurantPlan} from "./model.js";
 
 const $ = id => document.getElementById(id);
@@ -33,8 +34,8 @@ function notice(message = "") {
     $("notice").hidden = !message;
 }
 
-const key = "yook.story-editor.v1";
-const backupKey = key + ".backup";
+const drafts = new DraftStore();
+let pending = 0, saveFailed = false;
 let rules, art, catalog, story, project, projectId, sourceId;
 let r = 0, l = 0, group = "Kitchen", brush = ".", focusCell = 0;
 let wallBrush = null;
@@ -59,24 +60,44 @@ function remember(before) {
 }
 function updateDraftStatus() {
     $("source-change").hidden = sourceId === projectId;
-    try { $("restore-draft").hidden = !localStorage.getItem(backupKey); }
-    catch { $("restore-draft").hidden = true; }
-}
-function persist() {
-    updateDraftStatus();
     try {
-        localStorage.setItem(key, snapshot());
-        $("saved").textContent = "Saved locally";
+        $("restore-draft").hidden = !drafts.hasBackup();
+        $("draft-conflict").hidden = !drafts.stale;
+        $("open-latest").disabled = pending > 0 || saveFailed;
+        if (drafts.stale && !pending && !saveFailed) $("saved").textContent = "Newer draft available";
+        const copies = drafts.versions();
+        $("draft-copies").hidden = !copies.length || drafts.stale;
+        const list = $("copy-list"), selected = list.value;
+        list.replaceChildren(...copies.map(({id, saved}) => option(id, new Date(saved).toLocaleString())));
+        if (copies.some(c => c.id === selected)) list.value = selected;
     } catch { $("saved").textContent = "Local save unavailable"; }
+}
+async function persist(previous = null) {
+    drafts.select(stage().slot);
+    pending++;
+    $("saved").textContent = "Saving…";
+    $("open-latest").disabled = true;
+    try {
+        const shared = await drafts.save(JSON.parse(snapshot()), previous);
+        saveFailed = false;
+        pending--;
+        updateDraftStatus();
+        if (!pending) $("saved").textContent = shared ? "Saved locally" : "Separate copy saved";
+    } catch {
+        pending--;
+        saveFailed = true;
+        $("saved").textContent = "Local save unavailable";
+        notice("Could not save locally. Export your campaign before leaving.");
+    }
 }
 function historyButtons() {
     $("undo").disabled = !undo.length;
     $("redo").disabled = !redo.length;
 }
-function change(fn) {
+function change(fn, backup = false) {
     const before = snapshot();
     fn();
-    if (before !== snapshot()) { remember(before); persist(); }
+    if (before !== snapshot()) { remember(before); persist(backup ? before : null); }
     render();
 }
 function restore(from, to) {
@@ -90,7 +111,7 @@ function restore(from, to) {
 function select(restaurant, level) {
     r = restaurant;
     l = level;
-    persist();
+    drafts.select(stage().slot);
     notice();
     render();
 }
@@ -496,9 +517,8 @@ async function start() {
     art = await loadSprites(rules);
     let saved = false;
     try {
-        const raw = localStorage.getItem(key);
-        if (raw) {
-            const draft = JSON.parse(raw);
+        const draft = await drafts.open();
+        if (draft) {
             expandStory(draft.story, rules);
             sourceId = draft.sourceId ?? null;
             story = draft.story;
@@ -506,30 +526,39 @@ async function start() {
             l = Number.isInteger(draft.l) && place().levels[draft.l] ? draft.l : 0;
             saved = true;
         }
+        const slot = drafts.selected();
+        story.restaurants.forEach((restaurant, index) => {
+            const level = restaurant.levels.findIndex(item => String(item.slot) === slot);
+            if (level >= 0) { r = index; l = level; }
+        });
     } catch { notice("The local draft could not be opened. Loaded the project campaign."); }
     $("saved").textContent = saved ? "Local draft" : "Project campaign";
+    window.addEventListener("storage", updateDraftStatus);
+    window.addEventListener("beforeunload", e => {
+        if (pending || saveFailed) { e.preventDefault(); e.returnValue = ""; }
+    });
+    $("open-latest").onclick = () => location.reload();
     $("keep").onclick = () => { sourceId = projectId; persist(); };
     $("reload-project").onclick = () => {
-        // Keep the draft recoverable even after a reload or an expired undo history.
-        try { localStorage.setItem(backupKey, snapshot()); }
-        catch { notice("Could not back up this draft. The open campaign has been kept."); return; }
         change(() => {
             story = structuredClone(project);
             sourceId = projectId;
             r = l = 0;
             wallBrush = null;
-        });
+        }, true);
     };
-    $("restore-draft").onclick = () => {
+    function restoreDraft(id) {
         try {
-            const draft = JSON.parse(localStorage.getItem(backupKey));
+            const draft = drafts.read(id);
             expandStory(draft.story, rules);
             change(() => {
-                ({story, r, l, sourceId} = draft);
+                ({story, r = 0, l = 0, sourceId} = draft);
                 wallBrush = null;
-            });
+            }, Boolean(id));
         } catch { notice("This backup could not be opened."); }
-    };
+    }
+    $("restore-draft").onclick = () => restoreDraft();
+    $("restore-copy").onclick = () => restoreDraft($("copy-list").value);
     updateDraftStatus();
     $("brand-chef").src = art.chef;
     $("export").disabled = $("import").disabled = false;

@@ -88,6 +88,15 @@ def load_catalog(path=ROOT / "textes.json"):
                     validate(key, value.upper(), "ticket")
             except (KeyError, ValueError) as error:
                 raise ValueError(f"{key} [{lang}]: {error}") from error
+    # draw_page clears the whole window and starts a fresh tile cache.
+    # Reserve both arrows, all operators and any possible page counter.
+    for key in resolved:
+        if key.startswith("recipe.") and key.endswith(".steps"):
+            for lang in LANGUAGES:
+                page = resolved[key[:-5] + "name"][lang] + resolved[key][lang]
+                glyphs = set(page + "<>+=/123456") - {" ", "\n"}
+                if len(glyphs) > 52:
+                    raise ValueError(f"{key} [{lang}]: {len(glyphs)}/52 recipe glyphs")
     return resolved
 
 

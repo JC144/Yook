@@ -39,11 +39,13 @@ def last_instant(p, target=6, test_seconds=None):
             hi=frame
     assert 55 <= lo <= 60
     for delay in (lo-1, lo):
-        assert score_after_delay(delay) == target
+        score = score_after_delay(delay)
+        assert score == target
         medals(p, 64, 1)
         elapsed = sum(p.number(x, RESULT_TIME_Y)*m for x, m in ((112,60),(128,10),(136,1)))
         assert elapsed == (test_seconds if test_seconds else lo-delay), (delay, elapsed)
-    assert score_after_delay(hi) == target-1
+    score = score_after_delay(hi)
+    assert score == target-1
     original.seek(0)
     p.gb.load_state(original)
     print(f"Final frame at {test_seconds or 120}s: one star, next frame expires.")

@@ -1,5 +1,6 @@
 """Fast checks of gameplay IDs, generated files, campaign fingerprints and GBVM routing."""
 from contextlib import redirect_stdout
+from unittest.mock import patch
 from copy import deepcopy
 from io import StringIO
 from pathlib import Path
@@ -11,8 +12,9 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".tools"))
-from build_roms import ROOT, copy_sources, report_banks
-from localization import load_catalog
+import check
+from build_roms import ROOT, check_map, copy_sources, report_banks
+from localization import MENU_ALPHABET, load_catalog
 from rom_support import route
 from story_campaign import (EDITOR, check_layout, compile_story, expanded_levels, ordered, read,
                             rule_header, tool_list)
@@ -93,11 +95,12 @@ class Campaign(unittest.TestCase):
     def test_plans(self):
         for case in read(ROOT / "tests/plans.json"):
             with self.subTest(case["name"]):
+                orders = case.get("orders", ["HOT_PANINI"])
                 if case["valid"]:
-                    check_layout(case["rows"], ["HOT_PANINI"], RULES)
+                    check_layout(case["rows"], orders, RULES)
                 else:
                     with self.assertRaises(ValueError):
-                        check_layout(case["rows"], ["HOT_PANINI"], RULES)
+                        check_layout(case["rows"], orders, RULES)
         for start, goal, floor in [((9,0),(0,0),["#########@"]+["##########"]*6),
                                    ((0,0),(-1,0),["@########."]), ((0,0),(0,-1),["@"])]:
             with self.assertRaisesRegex(ValueError, "Unreachable"):
@@ -108,9 +111,112 @@ class Campaign(unittest.TestCase):
             (Path(tmp) / "campaign.o").write_text("A _CODE_255 size 41F7 flags 0 addr 0")
             with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, "503 bytes"):
                 report_banks(Path(tmp), "fr")
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "missing campaign.o"):
+            report_banks(Path(tmp), "fr")
+
+    def test_map_limits(self):
+        labels = """.STACK df00
+s__HEAP de09
+s__GSFINAL 3e64
+l__GSFINAL 0001
+_title_init 4567
+_save_signature 0240
+_service_state c000
+_coop_role c001
+_coop_incoming c002
+_coop_outgoing c042
+_coop_published c060
+_coop_head c061
+_coop_tail c062"""
+        symbols = "\n".join(f"00:{addr} {name}" for name, addr in (line.split() for line in labels.splitlines()))
+        sections = ["_CODE 0200 0fc9", "_HOME 11c9 2c59", "_GSFINAL 3e64 01",
+                    "_DATA c0a0 1d68", "_INITIALIZED de08 01", "_HRAM ff80 1a", "_CODE_1 014000 4000"]
+        mapping = "\n".join(item+" = 1. bytes (REL,CON)" for item in sections)
+        check_map(mapping, symbols, 32768)
+        for area, bad in [("2c59","3000"), ("4000 4000","4000 4001"), ("1d68","1d80"), ("ff80","fff0")]:
+            with self.assertRaises(ValueError):
+                check_map(mapping.replace(area, bad), symbols, 32768)
+        for bad in (symbols.replace("de09","def0"), symbols.replace("_title_init","_missing")):
+            with self.assertRaises(ValueError):
+                check_map(mapping, bad, 32768)
+
+    def test_glyph_limits(self):
+        header = (ENGINE / "include/menu_card.h").read_text()
+        self.assertIn(f"#define MENU_GLYPHS {len(MENU_ALPHABET)}", header)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "catalog.json"
+            entries = read(ROOT / "textes.json")
+            steps = entries["recipe.waffle.steps"]
+            steps["fr"] = steps["fr"].replace("Cuire au gaufrier", "Cuire au gaufrier!")
+            path.write_text(json.dumps(entries))
+            load_catalog(path)
+            steps["fr"] = "ABCDEFGHIJKLMNOPQR\nSTUVWXYZabcdefghij\nklmnopqrstuvwxyz"
+            path.write_text(json.dumps(entries))
+            with self.assertRaisesRegex(ValueError, "52 recipe glyphs"):
+                load_catalog(path)
+
+    def test_composer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "score.uge"
+            cmd = [sys.executable, ROOT / ".tools/compose_yook.py", output]
+            subprocess.run(cmd, check=True)
+            expected = (ROOT / "assets/music/deux_tabliers.uge").read_bytes()
+            self.assertEqual(output.read_bytes(), expected)
+            refused = subprocess.run(cmd, capture_output=True)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn(b"FileExistsError", refused.stderr)
+            self.assertEqual(output.read_bytes(), expected)
 
 
 class Project(unittest.TestCase):
+    def test_runner(self):
+        optimized = subprocess.run([sys.executable, "-O", ROOT / ".tools/check.py"], capture_output=True)
+        self.assertNotEqual(optimized.returncode, 0)
+        self.assertIn(b"require assertions", optimized.stderr)
+        report = StringIO()
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(report):
+            suite = check.Checks()
+            suite.cartridges(Path(tmp), True, ready=False)
+            with self.assertRaises(SystemExit):
+                suite.finish()
+        self.assertIn("10 skipped", report.getvalue())
+        self.assertIn("SKIPPED .tools/check_link.py", report.getvalue())
+
+    def test_release(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(check, "ROOT", Path(tmp)), redirect_stdout(StringIO()):
+            folder, output = Path(tmp) / "candidate", Path(tmp) / "build/rom"
+            folder.mkdir()
+            output.mkdir(parents=True)
+            fixture = Path(tmp) / "tests/saves/Yook.sav"
+            fixture.parent.mkdir(parents=True)
+            fixture.write_bytes(b"complete")
+            save = output / "Yook-fr.sav"
+            save.write_bytes(b"keep this save")
+            for lang in ("fr", "en"):
+                rom = folder / f"Yook-{lang}.gbc"
+                rom.write_bytes(lang.encode())
+                info = {"sha256": check.digest(rom), "source_sha256": "same"}
+                rom.with_suffix(".checks.json").write_text(json.dumps(info))
+            rom.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                check.publish(folder, "revision", True)
+            self.assertEqual(list(output.iterdir()), [save])
+            rom.write_bytes(b"en")
+            check.publish(folder, "revision", True)
+            manifest = read(output / "release.json")
+            self.assertEqual(manifest["commit"], "revision")
+            for name, digest in manifest["sha256"].items():
+                self.assertEqual(check.digest(output / name), digest)
+            self.assertEqual(save.read_bytes(), b"keep this save")
+            backup = output.parent / "save-backups" / check.digest(save) / save.name
+            self.assertEqual(backup.read_bytes(), save.read_bytes())
+            test = output.parent / "test-verifie/Yook-test.gbc"
+            self.assertEqual(test.read_bytes(), b"fr")
+            self.assertEqual(test.with_suffix(".sav").read_bytes(), b"complete")
+            test.with_suffix(".sav").write_bytes(b"progress")
+            check.install_test_pair(output)
+            self.assertEqual(test.with_suffix(".sav").read_bytes(), b"progress")
+
     def test_scene_contracts(self):
         header = (ENGINE / "include/campaign.h").read_text(encoding="utf-8")
         def enum(key):

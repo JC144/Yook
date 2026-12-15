@@ -16,6 +16,91 @@ from story_campaign import compile_story, read
 from story_editor import EditorFiles
 
 
+def storage_only(page, url):
+    # No editor or artwork. An old v1 draft with no revision remains
+    # recoverable even when a project reload races a new shared edit.
+    page.goto(url + "story.json")
+    page.evaluate("""async () => {
+        const {DraftStore} = await import("./drafts.js");
+        const key = "yook.story-editor.v1";
+        const old = JSON.stringify({story:1, r:0, l:0});
+        localStorage.setItem(key, old);
+        const a = new DraftStore(), b = new DraftStore();
+        await a.open();
+        await b.open();
+        b.select(4);
+        if (localStorage.getItem(key) !== old) throw Error("Selection wrote a draft");
+        await a.save({story:2});
+        if (await b.save({story:3}, old)) throw Error("Stale save accepted");
+        const copies = b.versions().map(v => b.read(v.id).story).sort();
+        if (copies.join() !== "1,3" || (await a.open()).story !== 2)
+            throw Error("Lost a version during project reload");
+    }""")
+    page.close()
+
+
+def two_tabs(context, url):
+    a, b = context.new_page(), context.new_page()
+    for tab in (a, b):
+        tab.goto(url)
+        tab.locator("#workspace").wait_for()
+    response = a.request.get(url + "../assets/backgrounds/")
+    assert response.status == 404
+    a.locator("#seconds").fill("117")
+    a.locator("#saved").filter(has_text="Saved locally").wait_for()
+    b.locator(".level-row").nth(1).click()
+    a.reload()
+    a.locator("#workspace").wait_for()
+    assert a.locator("#seconds").input_value() == "117"
+    b.reload()
+    b.locator("#workspace").wait_for()
+    assert b.locator("#seconds").input_value() == "125"
+    b.locator(".level-row").first.click()
+    # Hold the origin lock so both tabs queue writes on the same revision.
+    a.evaluate("""() => new Promise(ready => {
+        navigator.locks.request("yook.story-editor.v1", () => new Promise(release => {
+            window.releaseDraft = release;
+            ready();
+        }));
+    })""")
+    a.locator("#seconds").fill("119")
+    b.locator("#seconds").fill("121")
+    a.evaluate("releaseDraft()")
+    b.locator("#saved").filter(has_text="Separate copy saved").wait_for()
+    b.locator("#open-latest").click()
+    b.locator("#restore-copy").wait_for()
+    assert b.locator("#seconds").input_value() == "119"
+    b.locator("#restore-copy").click()
+    b.locator("#restore-draft").wait_for()
+    assert b.locator("#seconds").input_value() == "121"
+    b.locator("#restore-draft").click()
+    assert b.locator("#seconds").input_value() == "119"
+    context.close()
+
+
+def reorder(page, url, folder):
+    page.goto(url)
+    for selector, label in (('[title="Edit ticket 1"]', "Queue position"),
+                            ("#edit-level", "Level position"), ("#restaurant-settings", "Campaign position")):
+        page.locator(selector).click()
+        page.get_by_label(label).select_option(index=1)
+        page.locator("#confirm").click()
+    export = folder / "reordered.json"
+    for i in range(2):
+        with page.expect_download() as downloaded:
+            page.locator("#export").click()
+        downloaded.value.save_as(export)
+        story = read(export)
+        levels = story["restaurants"][1]["levels"]
+        assert [s["slot"] for s in levels] == [9, 8, 10]
+        assert levels[1]["orders"][:2] == ["SIDE_SALAD", "BURGER"]
+        if not i:
+            original = story
+            page.locator("#file").set_input_files(export)
+            page.locator("#confirm").click()
+    assert original == story
+
+
 def defaults_and_drafts(page, url):
     page.goto(url)
     page.locator("#workspace").wait_for()
@@ -24,7 +109,7 @@ def defaults_and_drafts(page, url):
         const {checkStructure, issuesFor, expandStory} = await import("./model.js");
         const rules = await (await fetch("kitchens.json")).json();
         for (const test of cases) {
-            const level = {slot:0, seconds:120, twoStars:5, threeStars:3, orders:["HOT_PANINI"], layout:test.rows};
+            const level = {slot:0, seconds:120, twoStars:5, threeStars:3, orders:test.orders ?? ["HOT_PANINI"], layout:test.rows};
             const place = {theme:"food_truck", levels:[level]};
             checkStructure({version:1, restaurants:[place]}, rules);
             if ((!issuesFor(place,level,rules).length) !== test.valid) throw Error(test.name);
@@ -387,6 +472,9 @@ if __name__ == "__main__":
             with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
                 browser = pw.chromium.launch(channel=args.channel)
                 url = f"http://127.0.0.1:{server.server_port}/story-editor/"
+                storage_only(browser.new_page(), url)
+                two_tabs(browser.new_context(), url)
+                reorder(browser.new_page(), url, Path(tmp))
                 round_trip(browser.new_page(), url, Path(tmp))
                 wall_skins(browser.new_page(), url, Path(tmp))
                 appearance(browser.new_page(), url, Path(tmp))

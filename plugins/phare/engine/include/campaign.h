@@ -20,6 +20,7 @@ typedef struct {
 
 extern service_level_t active_level;
 extern UBYTE restaurant, earned_stars, service_state;
+void fixed_camera(void) BANKED;
 void story_load(UBYTE stage) BANKED;
 void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED;
 void campaign_design_card(UBYTE icon, UBYTE index, UBYTE count, UBYTE details) BANKED;

@@ -27,11 +27,15 @@ def normalized(rom, project):
 def check():
     command = compiler(None)
     paths = subprocess.check_output(["git","ls-files","-z"], cwd=ROOT).decode("utf-8").split("\0")
+    # A deleted document is not a compiler input. Missing game sources
+    # still fail the copy, even if a stale generated asset could mask it.
+    deleted = set(subprocess.check_output(
+        ["git","ls-files","--deleted","-z","--","*.md"], cwd=ROOT).decode("utf-8").split("\0"))
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         tracked = work / "tracked"
         for name in paths:
-            if not name:
+            if not name or name in deleted:
                 continue
             target = tracked / name
             target.parent.mkdir(parents=True, exist_ok=True)

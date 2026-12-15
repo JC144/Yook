@@ -1,5 +1,7 @@
 """Controller, save fixtures, screen assertions and shared kitchen routes for ROM tests."""
 from collections import deque
+import hashlib
+import json
 from io import BytesIO
 from pathlib import Path
 
@@ -44,10 +46,62 @@ def route(start, goal, floor=FLOOR):
     raise ValueError(f"Unreachable station at {goal}")
 
 
+class CheckedBoy:
+    """Measure WRAM touched below SP, including branches discarded by load_state."""
+    minimum = {}
+
+    def __init__(self, rom, **kwargs):
+        self.rom = Path(rom)
+        info = json.loads(self.rom.with_suffix(".checks.json").read_text())
+        if hashlib.sha256(self.rom.read_bytes()).hexdigest() != info["sha256"]:
+            raise ValueError(f"{rom}: stack symbols do not match cartridge")
+        self.symbols = info["symbols"]
+        self.base = self.address("s__HEAP")
+        self.marker = None
+        self.emulator = PyBoy(str(rom), **kwargs)
+        self.emulator.hook_register(*self.symbols["_title_init"], self.plant, None)
+
+    def address(self, name):
+        return self.symbols[name][1]
+
+    def __getattr__(self, name):
+        return getattr(self.emulator, name)
+
+    def plant(self, _):
+        if self.marker is not None:
+            return
+        sp = self.register_file.SP
+        if not self.base < sp <= self.address(".STACK"):
+            raise AssertionError(f"Unexpected stack pointer {sp:#x}")
+        self.marker = [(67*i + 123) & 255 for i in range(sp-self.base)]
+        self.memory[self.base:sp] = self.marker
+
+    def check_stack(self):
+        if self.marker is None:
+            raise AssertionError("Title stack probe never ran")
+        data = self.memory[self.base:self.base+len(self.marker)]
+        free = next((i for i, (a, b) in enumerate(zip(data, self.marker)) if a != b), len(data))
+        if free < self.minimum.get(self.rom, 0x10000):
+            self.minimum[self.rom] = free
+            print(f"{self.rom.name}: stack watermark {free} B untouched", flush=True)
+        if free < 32:
+            raise AssertionError(f"{self.rom}: only {free} bytes untouched below the stack")
+
+    def load_state(self, *args, **kwargs):
+        self.check_stack()
+        return self.emulator.load_state(*args, **kwargs)
+
+    def stop(self, *args, **kwargs):
+        try:
+            self.check_stack()
+        finally:
+            self.emulator.stop(*args, **kwargs)
+
+
 class Pad:
     def __init__(self, rom, audio=False, save=None):
         self.lang = "en" if Path(rom).stem.endswith("-en") else "fr"
-        self.gb = PyBoy(str(rom), window="null", sound_emulated=audio,
+        self.gb = CheckedBoy(rom, window="null", sound_emulated=audio,
                         ram_file=BytesIO(bytes(32768)) if save is None else save)
         self.gb.set_emulation_speed(0)
         self.demo = bytearray()
@@ -420,10 +474,12 @@ def preview_recipes(p, orders):
     dishes = list(dict.fromkeys(orders))
     font = Image.open(ROOT / "assets/fonts/gbs-var.png").convert("RGB")
     p.book_key("select")
+    screens = []
     for i, dish in enumerate(dishes):
         if i:
             p.book_key("right")
         key = "recipe." + names[dish]
+        screens.append(p.gb.screen.image.tobytes())
         lines = [(1, 0, p.text(key+".name")), (8, 16, f"{i+1}/{len(dishes)}")]
         lines.extend((1, y, line) for y, line in enumerate(p.text(key+".steps").splitlines(), 5))
         for x, y, string in lines:
@@ -443,8 +499,9 @@ def preview_recipes(p, orders):
     last = p.gb.screen.image.tobytes()
     p.tap("right")
     assert last == p.gb.screen.image.tobytes()
-    for _ in dishes[1:]:
+    for screen in reversed(screens[:-1]):
         p.book_key("left")
+        assert screen == p.gb.screen.image.tobytes()
     assert first == p.gb.screen.image.tobytes()
     p.tap("b")
     assert level == p.gb.screen.image.tobytes()
@@ -480,3 +537,17 @@ def workshop_save(*records):
         start = 0x900 + i*(5 + 9 + 8*119)
         battery[start:start+len(record)] = record
     return BytesIO(battery)
+
+
+def check_library_stack(rom):
+    # Exercise the deepest redraw even on builds with a custom Story.
+    data = truck_data(stars=3)
+    data[:9] = bytes([8, *range(8)])
+    data[9:] = data[9:9+119] * 8
+    p = Editor(rom, save=workshop_save(revision(data, 9)))
+    try:
+        p.boot()
+        p.keys("a", "down", "down", "down", "down", "a", "a", "b")
+        p.expect(None, 3, p.text("editor.slots", n=8))
+    finally:
+        p.gb.stop(False)

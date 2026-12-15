@@ -3,6 +3,7 @@
 #define YOOK_RULES_H
 #define DISH_COUNT 6
 #define UNIQUE_TOOLS "@GIJDMUSRVHW"
+#define PLAN_TOOLS ".#@GXIJTDMCBSAKNLURPFHVW"
 #define DISHES {SOUP, SALAD, BURGER, SIDE_SALAD, HOT_PANINI, WAFFLE}
 #define IS_DISH(item) ((item) == SOUP || (item) == SALAD || (item) == BURGER || (item) == SIDE_SALAD || (item) == HOT_PANINI || (item) == WAFFLE)
 #define DISH_NEEDS {"TDMB", "TCDAS", "KNRTDU", "LTDAS", "PH", "FVW"}

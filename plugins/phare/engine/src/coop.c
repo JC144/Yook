@@ -18,8 +18,10 @@ enum phase { SEEKING, OFFERED, PLAYING, REJECTED };
 #define LOST_FRAMES 90
 
 volatile UBYTE coop_wire_mode;
-static volatile UBYTE incoming[RING], head, tail;
-static volatile UBYTE outgoing[2][PACKET], sending, published, tx_pos, repeating;
+// Linked ROM tests exchange packets at the serial ring boundary.
+volatile UBYTE coop_incoming[RING], coop_head, coop_tail;
+volatile UBYTE coop_outgoing[2][PACKET], coop_published;
+static volatile UBYTE sending, tx_pos, repeating;
 static volatile UBYTE armed, spacing, drain;
 static UBYTE saved_sio_ie;
 
@@ -38,17 +40,17 @@ void coop_wire_tick(void) NONBANKED {
             if (coop_wire_mode != HOST || ++spacing < 16) return;
             SC_REG = 0;
         } else {
-            UBYTE next = (head + 1) & (RING - 1);
-            if (next != tail) { incoming[head] = SB_REG; head = next; }
+            UBYTE next = (coop_head + 1) & (RING - 1);
+            if (next != coop_tail) { coop_incoming[coop_head] = SB_REG; coop_head = next; }
         }
         armed = spacing = 0;
         if (coop_wire_mode == HOST) return;
     }
     if (!tx_pos) {
-        repeating = sending == published;
-        sending = published;
+        repeating = sending == coop_published;
+        sending = coop_published;
     }
-    SB_REG = outgoing[sending][tx_pos];
+    SB_REG = coop_outgoing[sending][tx_pos];
     if (++tx_pos == PACKET) tx_pos = 0;
     SC_REG = coop_wire_mode == HOST ? 0x81 : 0x80;
     armed = 1;
@@ -89,8 +91,8 @@ static void publish(UBYTE kind, UWORD number) {
     // at a byte boundary, so repeats do not add a packet-time of input delay.
     __critical {
         UBYTE next = sending ^ 1;
-        memcpy((void *)outgoing[next], p, PACKET);
-        published = next;
+        memcpy((void *)coop_outgoing[next], p, PACKET);
+        coop_published = next;
         if (repeating) tx_pos = 0;
     }
 }
@@ -115,7 +117,7 @@ void coop_open(UBYTE role, UBYTE stage) BANKED {
     seq = used = ready = left = stalled = ended = 0;
     pending_pressed = pending_directions = 0;
     previous.held = previous.pressed = local.held = local.pressed = 0;
-    head = tail = armed = spacing = drain = sending = tx_pos = repeating = 0;
+    coop_head = coop_tail = armed = spacing = drain = sending = tx_pos = repeating = 0;
     publish(role == GUEST ? JOIN : BEACON, 0);
     __critical {
         saved_sio_ie = IE_REG & SIO_IFLAG;
@@ -173,9 +175,9 @@ static void receive(void) {
 }
 
 static void poll(void) {
-    while (tail != head) {
-        UBYTE byte = incoming[tail];
-        tail = (tail + 1) & (RING - 1);
+    while (coop_tail != coop_head) {
+        UBYTE byte = coop_incoming[coop_tail];
+        coop_tail = (coop_tail + 1) & (RING - 1);
         if (!used && byte != SYNC) continue;
         rx[used++] = byte;
         if (used != PACKET) continue;

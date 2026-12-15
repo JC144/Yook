@@ -138,6 +138,16 @@ static void order_list(void) {
     if (design.level.count<8) choice(8+design.level.count,TXT_EDITOR_ADD_TICKET,ticket==design.level.count);
 }
 
+static void draw_ticket_picker(void) {
+    center(CARD_HEADER,TXT_EDITOR_PICK_DISH);
+    UBYTE row = 4;
+    for (UBYTE i=0; i<DISH_COUNT; i++) {
+        if (!(design.recipes & (1u<<i))) continue;
+        choice(row,dish_names[i],dish_pick==i);
+        row += 2;
+    }
+}
+
 static void sort_card(void) {
     counter(CARD_CAPTION,TXT_EDITOR_POSITION,index_in_list+1,count());
     center(CARD_HEADER,TXT_ACTION_REORDER);
@@ -223,16 +233,7 @@ void workshop_draw(void) BANKED {
             }
             break;
         case ORDERS: order_list(); break;
-        case PICK_DISH: {
-            center(CARD_HEADER,TXT_EDITOR_PICK_DISH);
-            UBYTE row = 4;
-            for (UBYTE i=0; i<DISH_COUNT; i++) {
-                if (!(design.recipes & (1u<<i))) continue;
-                choice(row,dish_names[i],dish_pick==i);
-                row += 2;
-            }
-            break;
-        }
+        case PICK_DISH: draw_ticket_picker(); break;
         case TIMING:
             center(CARD_HEADER,TXT_EDITOR_TIMING);
             menu_picture(GEAR,3);
@@ -335,6 +336,12 @@ static void redraw_neighbors(UBYTE cell) {
     if (cell%10) draw_plan_cell(cell-1);
 }
 
+static void set_terrain_detail(UBYTE cell, UBYTE detail) {
+    UBYTE shift = (cell & 3)*2;
+    UBYTE *byte = &design.details[cell >> 2];
+    *byte = (*byte & ~(3u << shift)) | (detail << shift);
+}
+
 static UBYTE edit_cell(char tile, UBYTE detail) {
     if (design.cells[cursor]==tile && (tile == '@' || terrain_detail(cursor)==detail)) return FALSE;
     moved_from = NO_CELL;
@@ -422,6 +429,23 @@ static void change_ticket(INT8 vertical, INT8 horizontal) {
         dish_pick = ticket<l->count ? recipe_of(l->orders[ticket]) : 0;
         while (!(design.recipes & (1u<<dish_pick))) dish_pick++;
         screen=PICK_DISH;
+    }
+}
+
+static void pick_ticket(INT8 v) {
+    if (v) {
+        UBYTE i=dish_pick+v;
+        while (i<DISH_COUNT && !(design.recipes & (1u<<i))) i+=v;
+        if (i<DISH_COUNT) dish_pick=i;
+    } else if (INPUT_A_PRESSED) {
+        UBYTE dish=dish_at(dish_pick);
+        if (ticket==design.level.count || design.level.orders[ticket]!=dish) {
+            if (ticket==design.level.count) design.level.count++;
+            design.level.orders[ticket]=dish;
+            changed();
+            library_save();
+        }
+        screen=ORDERS;
     }
 }
 
@@ -572,22 +596,7 @@ UBYTE workshop_tick(void) BANKED {
             break;
         case REQUIREMENTS: if (INPUT_SELECT_PRESSED || INPUT_A_PRESSED) screen=RECIPES; break;
         case ORDERS: change_ticket(v,h); break;
-        case PICK_DISH:
-            if (v) {
-                UBYTE i=dish_pick+v;
-                while (i<DISH_COUNT && !(design.recipes & (1u<<i))) i+=v;
-                if (i<DISH_COUNT) dish_pick=i;
-            } else if (INPUT_A_PRESSED) {
-                UBYTE dish=dish_at(dish_pick);
-                if (ticket==design.level.count || design.level.orders[ticket]!=dish) {
-                    if (ticket==design.level.count) design.level.count++;
-                    design.level.orders[ticket]=dish;
-                    changed();
-                    library_save();
-                }
-                screen=ORDERS;
-            }
-            break;
+        case PICK_DISH: pick_ticket(v); break;
         case TIMING: scroll_index(&timing,v,2); if (h) adjust_time(h); break;
         case NAME:
             scroll_index(&name_pos,h,NAME_LENGTH-1);

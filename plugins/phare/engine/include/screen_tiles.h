@@ -19,12 +19,4 @@ static void stamp(UBYTE sx, UBYTE sy, UBYTE dx, UBYTE dy, UBYTE w, UBYTE h) {
     }
 }
 
-static void fixed_camera(void) {
-    camera_settings = CAMERA_UNLOCKED;
-    camera_x = PX_TO_SUBPX(80);
-    camera_y = PX_TO_SUBPX(72);
-    // Load the viewport at its final position before stamping the selected service's HUD.
-    scroll_update();
-}
-
 #endif

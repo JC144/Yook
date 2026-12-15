@@ -9,7 +9,7 @@ from menu_art import TOOLS
 from restaurant_art import layout
 from rom_support import (CARD_STARS_Y, COMPLETE_SAVE, HUD_TEXT_Y, POSTS, RESULT_PLATES_Y, ROOT,
                          Editor, Pad, arrows, battery_after, kitchen, main_menu, medals, play,
-                         prepare_order, revision, transition_frames, truck_data, workshop_save)
+                         prepare_order, preview_recipes, revision, transition_frames, truck_data, workshop_save)
 
 
 def test_plan_previews(rom):
@@ -344,10 +344,19 @@ def test_ticket_swap(rom):
 
 
 def test_plans(rom):
+    dishes = {"SOUP": 5, "SALAD": 6, "BURGER": 13, "SIDE_SALAD": 14, "HOT_PANINI": 16, "WAFFLE": 19}
     for case in json.loads((ROOT / "tests/plans.json").read_text()):
-        p = Editor(rom, save=workshop_save(revision(truck_data(rows=case["rows"]), 1)))
+        orders = [dishes[dish] for dish in case.get("orders", ["HOT_PANINI"])]
+        data = truck_data(rows=case["rows"], orders=orders, stars=3)
+        data[9+95] = 63
+        p = Editor(rom, save=workshop_save(revision(data, 1)))
         try:
             p.boot()
+            if len(set(orders)) == 6:
+                p.keys("b", "left", "left", "a", *(["right"]*4), "a")
+                p.expect_title("TRUCK")
+                preview_recipes(p, "SLBVPW")
+                p.keys("b", "b", "right", "right", "a")
             p.keys("a","a")
             p.frames(45)
             if case["valid"]:
@@ -372,6 +381,19 @@ def test_revisions(rom):
         finally:
             p.gb.stop(False)
     print("Interrupted writes and generation rollover verified.")
+
+    for offset, value in [(0,9), (0,2), (1,8), (9+12,65), (9,33), (9+13,0),
+                          (9+86,9), (9+87,255), (9+95,0), (9+96,2), (9+97,4),
+                          (9+98,4), (9+99,4), (9+100,5), (9+101,3)]:
+        bad = truck_data(name="TWELVE CHARS", stars=3)
+        bad[offset] = value
+        p = Editor(rom, save=workshop_save(old, revision(bad, 0)))
+        try:
+            p.boot()
+            p.expect_title("OLD")
+        finally:
+            p.gb.stop(False)
+    print("Checksum-valid invalid libraries fall back to the older revision.")
 
 
 def test_published_selection(rom):
@@ -405,6 +427,8 @@ def test_legacy_appearance(rom):
     record = revision(data, 17, version=1)
     save = bytearray(32768)
     save[256:256+len(record)] = record
+    data[1] = 8  # Checksum-valid v1 revision with an out-of-range slot.
+    save[256+len(record):256+2*len(record)] = revision(data, 18, version=1)
     p = Editor(rom,save=BytesIO(save))
     p.boot()
     p.expect_title("OLD QUAY")

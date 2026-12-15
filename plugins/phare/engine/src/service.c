@@ -12,7 +12,6 @@
 #include "data_manager.h"
 #include "input.h"
 #include "kitchen_menu.h"
-#include "kitchen_neighbors.h"
 #include "workshop.h"
 #include "worktop.h"
 #include "drawer_map.h"
@@ -545,6 +544,18 @@ static void play_chef(UBYTE player, UBYTE direction, UBYTE held, UBYTE pressed) 
     if (held & J_B) chop(station, pressed);
 }
 
+static void step_effects(void) {
+    if (delivery_frames && --delivery_frames == 0) hUGE_mute_mask &= ~MUSIC_CH_1;
+    if (reject_frames && --reject_frames == 0) hUGE_mute_mask &= ~MUSIC_CH_2;
+    if (warning_frames) warning_frames--;
+    if (service_fx_active && service_fx_tick()) {
+        delivery_note(0xac);
+        draw_tickets();
+    }
+    if (alert_frames && --alert_frames == 0)
+        kitchen_blit(HUD_ALERT_COL, HUD_ROW, HUD_ALERT_COL, HUD_ROW, 1, 2);
+}
+
 void service_tick(void) BANKED {
     UBYTE keys = joy_pressed;
     if (coop_role) {
@@ -563,15 +574,7 @@ void service_tick(void) BANKED {
         return;
     }
     pause_theme(music_muted);
-    if (delivery_frames && --delivery_frames == 0) hUGE_mute_mask &= ~MUSIC_CH_1;
-    if (reject_frames && --reject_frames == 0) hUGE_mute_mask &= ~MUSIC_CH_2;
-    if (warning_frames) warning_frames--;
-    if (service_fx_active && service_fx_tick()) {
-        delivery_note(0xac);
-        draw_tickets();
-    }
-    if (alert_frames && --alert_frames == 0)
-        kitchen_blit(HUD_ALERT_COL, HUD_ROW, HUD_ALERT_COL, HUD_ROW, 1, 2);
+    step_effects();
     for (UBYTE i = 0; i < APPLIANCES; i++) advance_cooker(&cookers[i]);
     if (coop_role) {
         for (UBYTE i = 0; i < 2 && service_state == SERVICE_RUNNING; i++)

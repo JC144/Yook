@@ -5,6 +5,7 @@ from binascii import crc_hqx
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from io import BytesIO
 from pathlib import Path
 import socket
 import subprocess
@@ -13,7 +14,8 @@ import time
 
 from PIL import Image
 from build_roms import build, compiler, copy_sources
-from rom_support import BGB_MASK, CATALOG, HUD_TEXT_Y, ROOT, Editor, assert_title, read_digit
+from rom_support import (BGB_MASK, CATALOG, COMPLETE_SAVE, HUD_TEXT_Y, ROOT, Editor,
+                         assert_title, battery_after, read_digit)
 from story_campaign import EDITOR, read
 
 
@@ -44,6 +46,132 @@ def level_access(rom):
     finally:
         p.gb.stop(False)
     print("Both lobby roles, all twelve original levels and independent solo locks verified.")
+
+
+def exchange(sender, receiver):
+    # PyBoy emulates disconnected serial ports. Bridge the published packet
+    # to the peer's RX ring, leaving CRC, sequencing and gameplay on the ROM.
+    tx, rx = sender.gb, receiver.gb
+    start = tx.address("_coop_outgoing") + 12 * tx.memory[tx.address("_coop_published")]
+    head = rx.memory[rx.address("_coop_head")]
+    tail = rx.memory[rx.address("_coop_tail")]
+    if (tail - head - 1) % 64 < 12:
+        return
+    for byte in tx.memory[start:start+12]:
+        rx.memory[rx.address("_coop_incoming") + head] = byte
+        head = (head + 1) % 64
+    rx.memory[rx.address("_coop_head")] = head
+    # Game Boy J_A in the pressed byte of a host/guest input packet.
+    if tx.memory[start+1] in (0x43, 0x44) and tx.memory[start+7] & 0x10:
+        return tx.memory[start+4] | tx.memory[start+5] << 8
+
+
+def full_service(rom, guest_rom):
+    original = bytearray(COMPLETE_SAVE.read_bytes())
+    original[7] &= 0xfc  # Slot 12 must be eligible to earn solo medals.
+    host, guest = players = [Editor(path, save=BytesIO(original)) for path in (rom, guest_rom)]
+    presses = [set(), set()]
+
+    def frames(count, connected=True):
+        for i in range(count):
+            if connected and not i % 4:
+                for j, sender in enumerate(players):
+                    sequence = exchange(sender, players[1-j])
+                    if sequence is not None:
+                        presses[j].add(sequence)
+            for pad in players:
+                pad.frames(1)
+
+    def press(key, held=1, rest=24, chefs=(0,)):
+        for i in chefs:
+            players[i].gb.button_press(key)
+        frames(held)
+        for i in chefs:
+            players[i].gb.button_release(key)
+        frames(rest)
+
+    def panini(chef):
+        press("left", 80, chefs=(chef,))
+        press("up", chefs=(chef,))
+        press("a", chefs=(chef,))
+        press("down", chefs=(chef,))
+        press("a", rest=260, chefs=(chef,))
+        press("a", chefs=(chef,))
+        press("right", 80, chefs=(chef,))
+
+    def waffle():
+        # Walk from the pass to the mix one block at a time.
+        for _ in range(3):
+            press("left")
+        press("down")
+        press("a")
+        press("left")
+        press("up")
+        press("a")
+        press("b", 72)
+        press("a")
+        press("right")
+        press("right")
+        press("right")
+        press("up")
+        press("a", rest=380)
+        press("a")
+        press("right", 32)
+
+    try:
+        for p in players:
+            p.frames(230)
+            p.keys("start", "right", "a")
+        guest.keys("right", "a")
+        host.keys("a", "right", "a", "a")
+        frames(110)
+        for p in players:
+            assert 70 <= p.clock() <= 75
+        paused = [p.clock() for p in players]
+        press("start", chefs=(1,))
+        windows = [p.snap((0,88,160,144)) for p in players]
+        frames(125, connected=False)
+        for p in players:
+            assert p.gb.memory[0xff4a] == 104, "Missing Link wait window"
+        frames(100)
+        for p in players:
+            assert p.gb.memory[0xff4a] == 88, "Pause menu lost after reconnection"
+        assert [p.snap((0,88,160,144)) for p in players] == windows
+        press("start")
+        for p, before in zip(players, paused):
+            assert before - p.clock() in (0, 1)
+        for n in range(1, 5):
+            if n % 2:
+                panini(0)
+            else:
+                waffle()
+            press("a", rest=48)
+            for p in players:
+                assert p.number(64, HUD_TEXT_Y) == n, (p.lang, n, p.clock())
+        # Both chefs bring a matching panini to the last ticket.
+        panini(0)
+        panini(1)
+        for p in players:
+            assert not p.gb.screen.image.crop((144,128,160,144)).getcolors(1)
+        presses = [set(), set()]
+        press("a", rest=72, chefs=(0,1))
+        assert len(presses[0] & presses[1]) == 1, "Final presses landed on different input blocks"
+        for p in players:
+            assert p.number(112, 96) == p.number(128, 96) == 5
+        press("a", rest=100, chefs=(1,))
+        for p in players:
+            assert p.number(64, HUD_TEXT_Y) == 0 and p.clock() >= 72
+        press("start")
+        press("down")
+        press("down")
+        press("a", rest=96)
+        for p in players:
+            p.expect_title(p.text("link.join" if p is guest else "link.host"))
+            assert p.gb.memory[p.gb.address("_coop_role")] == 0
+    finally:
+        saves = [battery_after(p).getvalue() for p in players]
+    assert saves == [original, original], "Link changed solo data"
+    print("Link: wait, reconnect, pause, 5/5, simultaneous final delivery, replay, quit and solo saves verified.")
 
 
 def movie(role):
@@ -162,7 +290,8 @@ def linked_game(rom, directory, faults=False, guest_rom=None, *, mismatch=False)
                          for i in range(len(sockets))]
             try:
                 for game in games:
-                    assert game.wait(timeout=80) == 0
+                    status = game.wait(timeout=80)
+                    assert status == 0
             finally:
                 for game in games:
                     if game.poll() is None:
@@ -211,12 +340,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
     parser.add_argument("--loss", action="store_true", help="inject one-way loss and corrupt bytes")
+    parser.add_argument("--virtual", action="store_true", help="only run the complete PyBoy session")
     parser.add_argument("--guest-rom", type=Path, help="use a second cartridge for player 2")
     parser.add_argument("--incompatible", action="store_true", help="also build a reordered and a retimed guest")
     args = parser.parse_args()
     level_access(args.rom)
     if args.guest_rom:
         level_access(args.guest_rom)
+    if args.virtual:
+        full_service(args.rom, args.guest_rom or args.rom)
+        raise SystemExit(0)
     with tempfile.TemporaryDirectory() as output:
         linked_game(args.rom, Path(output), args.loss, args.guest_rom)
     if args.incompatible:

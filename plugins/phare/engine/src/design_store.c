@@ -2,6 +2,7 @@
 #include <string.h>
 #include <stddef.h>
 #include "design_store.h"
+#include "kitchen_rules.h"
 
 // Two complete revisions fit in bank zero after the original campaign medals.
 // Mark the next revision valid only after all data and its checksum are written.
@@ -43,18 +44,59 @@ static UINT16 checksum(UBYTE generation, volatile void *data, UINT16 size) {
     return sum;
 }
 
+// Drafts may be unfinished. Check the storage invariants needed for safe
+// editing and drawing before following any index, including during import.
+static UBYTE valid_library(volatile UBYTE *data, UBYTE stride) {
+    static const UBYTE dishes[] = DISHES;
+    UBYTE used = *data++, seen = 0;
+    if (used > WORKSHOP_SLOTS) return FALSE;
+    for (UBYTE i = 0; i < used; i++) {
+        UBYTE slot = data[i];
+        if (slot >= WORKSHOP_SLOTS || (seen & (1u << slot))) return FALSE;
+        seen |= 1u << slot;
+        volatile kitchen_design_t *d = (volatile kitchen_design_t *)
+            (data + WORKSHOP_SLOTS + (UWORD)slot * stride);
+        UBYTE n = 0;
+        while (n <= NAME_LENGTH && d->name[n]) {
+            char c = d->name[n++];
+            if (c != ' ' && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9')) return FALSE;
+        }
+        if (!n || n > NAME_LENGTH || d->published > 1 || d->stars > 3 ||
+            !d->level.seconds || d->level.count > sizeof(d->level.orders) ||
+            d->recipes >= (1u << DISH_COUNT)) return FALSE;
+        if (stride == sizeof(kitchen_design_t) &&
+            (d->cabinet >= 4 || d->floor >= 4 || d->wall > 4)) return FALSE;
+        for (UBYTE j = 0; j < d->level.count; j++) {
+            UBYTE recipe = 0;
+            while (recipe < DISH_COUNT && dishes[recipe] != d->level.orders[j]) recipe++;
+            if (recipe == DISH_COUNT || !(d->recipes & (1u << recipe))) return FALSE;
+        }
+        for (UBYTE j = 0; j < CELL_COUNT; j++) {
+            char code = d->cells[j];
+            const char *tool = PLAN_TOOLS;
+            while (*tool && *tool != code) tool++;
+            if (!*tool) return FALSE;
+            if (stride == sizeof(kitchen_design_t) && code == '#' &&
+                ((d->details[j >> 2] >> ((j & 3)*2)) & 3) == 3) return FALSE;
+        }
+    }
+    return TRUE;
+}
+
 static UBYTE valid(UBYTE index) {
     volatile revision_t *r = &REVISIONS[index];
     return r->committed == VALID_REVISION && r->version == 2 &&
-        r->data.used <= WORKSHOP_SLOTS && r->checksum == checksum(r->generation,&r->data,sizeof(r->data));
+        r->checksum == checksum(r->generation,&r->data,sizeof(r->data)) &&
+        valid_library(&r->data.used, sizeof(kitchen_design_t));
 }
 
 static void import_legacy(void) {
     volatile legacy_revision_t *latest = NULL;
     for (UBYTE i = 0; i < 2; i++) {
         volatile legacy_revision_t *r = &LEGACY[i];
-        if (r->committed != VALID_REVISION || r->version != 1 || r->data.used > WORKSHOP_SLOTS ||
-            r->checksum != checksum(r->generation,&r->data,sizeof(r->data))) continue;
+        if (r->committed != VALID_REVISION || r->version != 1 ||
+            r->checksum != checksum(r->generation,&r->data,sizeof(r->data)) ||
+            !valid_library(&r->data.used, sizeof(r->data.slots[0]))) continue;
         if (!latest || (UBYTE)(r->generation-latest->generation) == 1) latest = r;
     }
     if (!latest) return;

@@ -1,4 +1,9 @@
 [
+  {"name":"all dishes", "valid":true, "orders":["SOUP","SALAD","BURGER","SIDE_SALAD","HOT_PANINI","WAFFLE"], "rows":["##TNDRCKU#","B........L","M........G","#...IJ...#","S........X","A...@....#","#PHFVW####"]},
+  {"name":"missing bowls", "valid":false, "orders":["HOT_PANINI","SOUP"], "rows":["#PHTDMG###","#..@...###","##########","##########","##########","##########","##########"]},
+  {"name":"missing plates", "valid":false, "orders":["SALAD","SIDE_SALAD"], "rows":["#TCDSLG###","#..@...###","##########","##########","##########","##########","##########"]},
+  {"name":"blocked mixer", "valid":false, "orders":["HOT_PANINI","WAFFLE"], "rows":["#PHFWG###V","#..@...###","##########","##########","##########","##########","##########"]},
+  {"name":"mixed repeated supplies", "valid":true, "orders":["SOUP","SALAD","SOUP"], "rows":["#TCDSAGBT#","#..@.....#","#M.B..T..#","##########","##########","##########","##########"]},
   {"name": "top-left", "valid": true, "rows": ["@.G#######", "PH########", "##########", "##########", "##########", "##########", "##########"]},
   {"name": "bottom-right", "valid": true, "rows": ["##########", "##########", "##########", "##########", "##########", "########HP", "#######G.@"]},
   {"name": "no chef", "valid": false, "rows": ["..G#######", "PH########", "##########", "##########", "##########", "##########", "##########"]},

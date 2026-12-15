@@ -19,6 +19,61 @@ from build_roms import ROOT, build, compiler, copy_sources
 from fixture_art import OVERRIDES
 
 
+def history_and_fill(page, url, project):
+    page.goto(url)
+    page.locator("#workspace").wait_for()
+    drawing = page.locator("#drawing")
+    # Exercise many changes in two frames, including a retained redo.
+    for index in (0, 1):
+        page.locator("#frames button").nth(index).click()
+        drawing.evaluate("""canvas => {
+            const shades = document.querySelectorAll('#swatches button');
+            for (let i = 0; i < 160; i++) {
+                shades[i % 2].click();
+                canvas.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter'}));
+            }
+        }""")
+        page.locator("#undo").click()
+    page.locator("#frames button").first.click()
+    steps = page.evaluate("""() => {
+        const undo = document.querySelector('#undo');
+        let count = 0;
+        while (!undo.disabled && count < 201) { undo.click(); count++; }
+        return count;
+    }""")
+    assert 38 <= steps <= 41, steps
+    page.locator("#frames button").nth(1).click()
+    page.locator("#restore").click()
+    page.locator("#frames button").first.click()
+    page.locator("#restore").evaluate("b => b.click()")
+    page.locator('[data-tool="fill"]').click()
+    rows = page.request.get(url + "../../../api/fixtures").json()["fixtures"]["R"]["frames"][0]["compact"]
+    for x, y in ((0, 0), (15, len(rows)-1)):
+        target = rows[y][x]
+        color = (int(target) + 1) % 4
+        page.locator("#swatches button").nth(color).click()
+        box = drawing.bounding_box()
+        drawing.click(position={"x": (x+.5)*box["width"]/16, "y": (y+.5)*box["height"]/len(rows)})
+        page.locator("#undo").click()
+        assert page.locator("#save").is_disabled()
+        page.locator("#redo").click()
+        page.locator("#save").click()
+        page.locator("#save-state").filter(has_text="All changes saved").wait_for()
+        filled = json.loads((project / OVERRIDES).read_text())["R.0.compact"]
+        expected = [list(row) for row in rows]
+        todo = [(x, y)]
+        while todo:
+            i, j = todo.pop()
+            if 0 <= i < 16 and 0 <= j < len(rows) and expected[j][i] == target:
+                expected[j][i] = str(color)
+                todo.extend([(i-1,j), (i+1,j), (i,j-1), (i,j+1)])
+        assert filled == ["".join(row) for row in expected]
+        page.locator("#undo").click()
+        page.locator("#save").click()
+        page.locator("#save-state").filter(has_text="All changes saved").wait_for()
+    page.close()
+
+
 def round_trip(page, url, project):
     page.goto(url)
     page.locator("#workspace").wait_for()
@@ -84,9 +139,11 @@ def round_trip(page, url, project):
     stale = {"R.3.full": {"before": None, "after": expected["R.0.full"]}}
     api = url.split("/story-editor/")[0]
     headers = {"Origin": api}
-    assert page.request.post(api + "/api/fixtures", headers=headers, data=stale).status == 409
+    response = page.request.post(api + "/api/fixtures", headers=headers, data=stale)
+    assert response.status == 409
     stale["R.3.full"]["after"] = ["0" * 17] * 16
-    assert page.request.post(api + "/api/fixtures", headers=headers, data=stale).status == 400
+    response = page.request.post(api + "/api/fixtures", headers=headers, data=stale)
+    assert response.status == 400
     assert json.loads((project / OVERRIDES).read_text()) == expected
     assert not errors, errors
     return [("J", 0, 4, 3, shelf), ("T", 0, 0, 10, tomato), ("R", 0, 4, 3, grill), ("R", 3, 4, 3, hot)]
@@ -139,6 +196,7 @@ if __name__ == "__main__":
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch(channel=args.channel)
                     url = f"http://127.0.0.1:{server.server_port}/story-editor/sprites/"
+                    history_and_fill(browser.new_page(), url, project)
                     samples = round_trip(browser.new_page(), url, project)
                     browser.close()
             finally:

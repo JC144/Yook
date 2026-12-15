@@ -4,7 +4,7 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageChops
-from rom_support import (CARD_STARS_Y, COMPLETE_SAVE, Pad, arrows, battery_after, main_menu, medals,
+from rom_support import (CARD_STARS_Y, COMPLETE_SAVE, Editor, Pad, arrows, battery_after, main_menu, medals,
                          play, transition_frames)
 
 
@@ -64,6 +64,31 @@ def check_locked_restaurants(p):
     for _ in range(3): p.tap("left")
 
 
+def navigation(rom):
+    p = Editor(rom)
+    try:
+        main_menu(p)
+        for keys, label in [
+                ("a a b", "restaurant.fast_food"), ("b right a", "link.host"),
+                ("right a b", "link.join"), ("left a a a b", "level.title"),
+                ("b b", "link.host"), ("b right a b", "menu.editor"),
+                ("right a right a b", "action.erase"), ("b left left left a a", "level.title")]:
+            p.keys(*keys.split())
+            p.expect_title(p.text(label, n=1))
+        # Abandon and retry from the same level, then change modes.
+        for _ in range(2):
+            p.keys("a")
+            p.frames(45)
+            assert p.clock() in (109, 110)
+            p.keys("start", "down", "down", "a")
+            p.frames(45)
+            p.expect_title(p.text("level.title", n=1))
+        p.keys("b", "b", "right", "a")
+        p.expect_title(p.text("link.host"))
+    finally:
+        p.gb.stop(False)
+
+
 def reset_dialog(p):
     p.tap("right")
     arrows(p,True,True)  # Multi
@@ -106,6 +131,7 @@ def check_medal_migration(rom):
     save[:4] = b"YOK2"
     save[6] &= 0xfc
     save[20:22] = b"UM"
+    save[0x1100:0x1200] = b"\x55" * 256  # Uninitialized owner table.
     p = Pad(rom, save=BytesIO(save))
     main_menu(p)
     p.tap("a")
@@ -114,7 +140,9 @@ def check_medal_migration(rom):
     play(p, "BVBVB", 110, expected=3)
     updated = bytearray(battery_after(p).getvalue())
     assert updated[:4] == b"YOK3" and updated[20:22] == b"UM"
+    assert updated[0x1200] == 0
     assert updated[256:0x1100] == save[256:0x1100]
+    verify_cuts(rom, save, updated, migrate=True)
     for replaced in (False, True):
         if replaced:
             # One challenge at slot 8 has a different owner. All other
@@ -130,6 +158,73 @@ def check_medal_migration(rom):
         finally:
             p.gb.stop(False)
     print("v2 migration, music preference and per-level record isolation verified.")
+    updated[6] |= 0x80  # Give unused neighbor 11 a nonzero score as well.
+    interrupted_medals(rom, updated, erase=False)
+    interrupted_medals(rom, updated, erase=True)
+
+
+def interrupted_medals(rom, old, erase):
+    # Freeze the v3 ABI independently of the compiler. Replay every prefix
+    # of the journal, owner, packed scores and signature across cold boots.
+    p = Pad(rom, save=BytesIO(old))
+    main_menu(p)
+    if erase:
+        reset_dialog(p)
+        p.tap("right")
+        p.tap("a")
+        p.frames(20)
+    else:
+        p.tap("a")
+        p.tap("a")
+        medals(p, CARD_STARS_Y, 0)
+        play(p, "BVBVB", 110, remaining=10, expected=1)
+    new = battery_after(p).getvalue()
+    verify_cuts(rom, old, new, erase=erase)
+
+
+def verify_cuts(rom, old, new, *, migrate=False, erase=False):
+    log, owner = 0x1200, 0x1120
+    assert new[log:log+3] == bytes([0, migrate, 64 if erase else 8])
+    assert new[20:22] == old[20:22] == b"UM"
+    assert new[4:20] == new[log+7:log+23]
+    if erase:
+        assert new[4:20] == bytes(16)
+    else:
+        assert new[6] == (old[6] & 0xfc) | (3 if migrate else 1)
+        assert new[owner:owner+4] == new[log+3:log+7] != old[owner:owner+4]
+
+    def reboot(image, expected):
+        boot = Pad(rom, save=BytesIO(image))
+        boot.gb.tick(185, False)
+        result = battery_after(boot).getvalue()
+        assert result[:log] == expected[:log], (erase, image[log:log+25], result[:22])
+        if expected is new:
+            assert result[log] == 0  # Idempotent replay also retires the log.
+        assert result[log+25:] == old[log+25:]
+
+    image = bytearray(old)
+    for i in range(log, log+25):
+        image[i] = new[i]
+        reboot(image, old)
+    image[log] = 0xd4
+    damaged = image.copy()
+    damaged[log+23] ^= 1
+    reboot(damaged, old)
+    reboot(image, new)
+    if migrate:
+        # This fixture plays an original stage, so the legacy owner and
+        # the newly earned owner are identical during the first migration.
+        for i in range(0x1100, log):
+            image[i] = new[i]
+            reboot(image, new)
+    owners = [] if erase else range(owner, owner+4)
+    signature = range(4) if migrate else []
+    for i in [*owners, *range(4,20), *signature, log]:
+        image[i] = new[i]
+        reboot(image, new)
+    assert image == new
+    action = "migration" if migrate else "erase" if erase else "owner replacement"
+    print("Every simulated campaign write boundary recovered:", action)
 
 
 def campaign(rom):
@@ -217,5 +312,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
     rom = parser.parse_args().rom
+    navigation(rom)
+    legacy = bytearray(COMPLETE_SAVE.read_bytes())
+    legacy[:4] = b"YOK1"
+    pad = Pad(rom, save=BytesIO(legacy))
+    main_menu(pad)
+    check_saved_levels(pad, [(3,3,3)]*4)
+    pad.gb.stop(False)
     check_medal_migration(rom)
     campaign(rom)

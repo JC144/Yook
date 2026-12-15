@@ -24,6 +24,14 @@
     <button id="keep">Keep draft</button>
     <button id="reload-project">Back up draft and load project</button>
   </div>
+  <div id="draft-conflict" role="status" hidden>
+    Another tab saved a newer draft. Edits here save as a separate copy.
+    <button id="open-latest">Open latest draft</button>
+  </div>
+  <div id="draft-copies" hidden>
+    <label>Separate copies <select id="copy-list"></select></label>
+    <button id="restore-copy">Back up draft and restore copy</button>
+  </div>
   <div id="notice" role="alert" hidden></div>
   <script>
     if (location.protocol === "file:") {

@@ -36,6 +36,8 @@ static const recipe_t recipes[] = {
 #define RECIPE_COUNT (sizeof(recipes) / sizeof(recipes[0]))
 static UBYTE pages[RECIPE_COUNT], page, page_count;
 static UBYTE letters[TEXT_BUFFER_LEN], letter_count;
+// Keep the generator's per-page budget valid if the engine layout changes.
+typedef char check_book_tiles[(TEXT_BUFFER_LEN >= 52) ? 1 : -1];
 enum pause_item { PLAYING, RESUME, RECIPES, QUIT };
 static UBYTE pause_item;
 static UBYTE service_book;
@@ -78,6 +80,8 @@ static void draw_page(void) {
     number[2] += page_count - 1;
     vm_overlay_clear(NULL, 0, 0, 20, 1, 1, 0);
     vm_overlay_clear(NULL, 0, 1, 20, 17, 1, UI_DRAW_FRAME);
+    // Both bands are clear. No tile from the previous page is still visible.
+    letter_count = 0;
     write_lines(1, 0, recipe->name);
     for (UBYTE i=0; i<4; i++) {
         UBYTE pic = recipe->pictures[i];
@@ -104,7 +108,7 @@ static void open_book(void) {
             }
         }
     }
-    page = letter_count = 0;
+    page = 0;
     if (page_count) draw_page();
 }
 

@@ -26,12 +26,9 @@ def striped_wall(mask):
         pen.line((0, FRONT_Y - 1, 15, FRONT_Y - 1), fill=3)
         pen.rectangle((0, FRONT_Y, 15, 14), fill=1)
         pen.line((0, 15, 15, 15), fill=0)
-    if not mask & NORTH:
-        pen.line((0, 0, 15, 0), fill=0)
-    if not mask & WEST:
-        pen.line((0, 0, 0, 15), fill=0)
-    if not mask & EAST:
-        pen.line((15, 0, 15, 15), fill=0)
+    for side, edge in ((NORTH, (0,0,15,0)), (WEST, (0,0,0,15)), (EAST, (15,0,15,15))):
+        if not mask & side:
+            pen.line(edge, fill=0)
     return wall
 
 

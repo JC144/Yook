@@ -6,6 +6,7 @@ def supply(tile, code):
     from restaurant_art import bun_base, bun_crown, draw_patty
 
     d = ImageDraw.Draw(tile)
+    diagonal = [(1, 9), (9, 1), (12, 1), (14, 3), (14, 6), (6, 14), (3, 14), (1, 12)]
     if code == "T":
         d.ellipse((1, 3, 14, 15), fill=1, outline=0)
         d.ellipse((2, 3, 13, 13), fill=2)
@@ -13,8 +14,7 @@ def supply(tile, code):
                    (10, 6), (7, 5), (5, 6)], fill=0)
         d.line([(3, 9), (4, 7), (5, 7)], fill=3)
     elif code == "C":
-        d.polygon([(1, 9), (9, 1), (12, 1), (14, 3), (14, 6), (6, 14),
-                   (3, 14), (1, 12)], fill=1, outline=0)
+        d.polygon(diagonal, fill=1, outline=0)
         d.line((4, 10, 11, 3), fill=2, width=3)
         d.line((6, 9, 11, 4), fill=3)
         d.ellipse((1, 9, 7, 15), fill=2, outline=0)
@@ -35,8 +35,7 @@ def supply(tile, code):
         bun_base(d, 3, 9)
         bun_crown(d, 1, 1)
     elif code == "P":
-        d.polygon([(1, 9), (9, 1), (12, 1), (14, 3), (14, 6), (6, 14),
-                   (3, 14), (1, 12)], fill=2, outline=0)
+        d.polygon(diagonal, fill=2, outline=0)
         d.line([(2, 11), (4, 12), (6, 12), (13, 5)], fill=1)
         d.polygon([(4, 6), (7, 3), (12, 8), (9, 11)], fill=3, outline=1)
     elif code == "F":

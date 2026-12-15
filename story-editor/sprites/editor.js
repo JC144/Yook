@@ -13,6 +13,8 @@ const stages = {
 const shadeNames = ["Ink", "Shadow", "Midtone", "Highlight"];
 const libraryButtons = new Map();
 const histories = new Map();
+const historyLimit = 200;
+const retained = new Set();
 let catalog, saved, edits;
 let code = "R", stage = 0, view = "compact", shade = 0, tool = "pencil";
 let stroke = null, busy = false, focusPixel = [0, 0];
@@ -43,15 +45,35 @@ function assign(rows) {
 
 function remember(before) {
   if (same(before, rowsFor())) return;
-  history().undo.push(before);
-  history().redo.length = 0;
+  const h = history();
+  discard(h.redo);
+  push(h.undo, before);
+}
+
+function discard(stack) {
+  for (const entry of stack) retained.delete(entry);
+  stack.length = 0;
+}
+
+// Both stacks of every drawing share one budget. The oldest entry is
+// always at the bottom of its stack, including after undo or redo.
+function push(stack, rows) {
+  const entry = {stack, rows};
+  stack.push(entry);
+  retained.add(entry);
+  if (retained.size > historyLimit) {
+    const oldest = retained.values().next().value;
+    retained.delete(oldest.stack.shift());
+  }
 }
 
 function step(direction) {
   const h = history();
   if (!h[direction].length) return;
-  h[direction === "undo" ? "redo" : "undo"].push(rowsFor());
-  assign(h[direction].pop());
+  const entry = h[direction].pop();
+  retained.delete(entry);
+  push(h[direction === "undo" ? "redo" : "undo"], rowsFor());
+  assign(entry.rows);
   refresh();
 }
 
@@ -277,7 +299,12 @@ async function save() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
     for (const k of histories.keys()) {
-      if (!same(edits[k], result.overrides[k])) histories.delete(k);
+      if (!same(edits[k], result.overrides[k])) {
+        const h = histories.get(k);
+        discard(h.undo);
+        discard(h.redo);
+        histories.delete(k);
+      }
     }
     saved = result.overrides;
     edits = {...saved};
