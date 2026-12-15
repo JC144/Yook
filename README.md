@@ -11,13 +11,25 @@ Run the kitchen solo or share it with a friend over a Link Cable. The game comes
 ![Two chefs sharing the Food Truck kitchen](docs/screenshots/link.png)
 ![Selecting a chopping board in the kitchen editor](docs/screenshots/editor.png)
 
-[Instruction booklet / Notice de jeu](docs/manual.html) · [Build the game](#build-the-game) · [Play together](#play-together) · [Make a kitchen](#make-a-kitchen) · [Listen to the theme](assets/music/deux_tabliers.mp3)
+## Table of content
+1. [Get the game](#get-the-game)
+2. [Instructions](#instructions)
+3. [Build the game](#build-the-game) 
+4. [Play together](#play-together) 
+5. [Make a kitchen](#make-a-kitchen) 
 
 Open `docs/manual.html` in a browser to read the illustrated booklet offline in English or French. Choose **Print** for individual pages or a foldable booklet.
 
-## Your first shift
+## Get the game
+[Latest release: 2026-12-15 v1.0.0](https://github.com/JC144/Yook/releases/tag/v1.0.0)
+* English version: Yook-en.gbc
+* French version: Yook-fr.gbc
 
-Open `Yook-en.gbc` or `Yook-fr.gbc` in a Game Boy Color emulator such as BGB. If you just cloned the repository, [build the ROMs](#build-the-game) first.
+Open `Yook-en.gbc` or `Yook-fr.gbc` in a Game Boy Color emulator such as BGB. If you to want to [build the ROMs](#build-the-game) follow the guide.
+
+## Instructions
+
+You can read the [fun old school booklet](https://jc.vasselon.com/Yook) or just give a peak to following information:
 
 Press **START** and choose **STORY → FAST-FOOD → LEVEL 1**. Use **← / →** to browse, **A** to confirm and **B** to go back.
 
