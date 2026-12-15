@@ -11,6 +11,7 @@
 #include "workshop.h"
 #include "ui.h"
 #include "menu_lettering.h"
+#include "yook_music.h"
 #include <string.h>
 
 #define STORY_TABLES
@@ -32,7 +33,9 @@ UBYTE menu_glyphs[20*MENU_FONT_ROWS], menu_glyph_attrs[20*MENU_FONT_ROWS];
 service_level_t active_level;
 static UBYTE page, main_item, restaurant_index, level, confirm_erase, just_erased;
 static UBYTE reveal_time, pulse_time, result_frames;
-static UBYTE join_game;
+static UBYTE join_game, setting;
+enum { MUSIC_SETTING, ERASE_SETTING, SETTINGS_COUNT };
+UBYTE music_muted;
 
 static UBYTE multi_menu(void) { return main_choices[main_item].page == LINK_ROLE; }
 
@@ -42,7 +45,10 @@ static UBYTE restaurant_count(void) {
 
 // Slot zero starts at A000. Keep campaign medals independent of GB Studio's
 // per-build signature, which changes when scenes or scripts are edited.
-typedef struct { UINT32 signature; UBYTE stars[STORY_SAVE_BYTES]; } campaign_save_t;
+// Append the preference without changing any medal offsets. Blank and legacy
+// saves start with music on. Erasing medals leaves the preference alone.
+typedef struct { UINT32 signature; UBYTE stars[STORY_SAVE_BYTES]; UWORD music; } campaign_save_t;
+#define MUSIC_OFF 0x4D55u
 #define CAMPAIGN_SAVE ((volatile campaign_save_t *)0xA000u)
 #define MEDAL_SIGNATURE 0x324B4F59UL
 static UBYTE best[STORY_SAVE_BYTES];
@@ -140,6 +146,8 @@ void title_init(void) BANKED {
     coop_stop();
     fixed_camera();
     load_medals();
+    music_muted = CAMPAIGN_SAVE->music == MUSIC_OFF;
+    pause_theme(music_muted);
     library_load();
     main_item = restaurant_index = level = reveal_time = pulse_time = 0;
     page = MAIN_MENU;
@@ -332,9 +340,17 @@ static void draw_menu(void) {
             break;
         case SETTINGS:
             header = TXT_MENU_SETTINGS;
-            icon = TRASH;
-            title = TXT_ACTION_ERASE;
-            caption = just_erased ? TXT_SETTINGS_CLEARED : TXT_SETTINGS_ALL_DATA;
+            index = setting;
+            count = SETTINGS_COUNT;
+            if (setting == MUSIC_SETTING) {
+                icon = MUSIC_NOTES;
+                title = TXT_SETTINGS_MUSIC;
+                caption = music_muted ? TXT_SETTINGS_MUSIC_OFF : TXT_SETTINGS_MUSIC_ON;
+            } else {
+                icon = TRASH;
+                title = TXT_ACTION_ERASE;
+                caption = just_erased ? TXT_SETTINGS_CLEARED : TXT_SETTINGS_ALL_DATA;
+            }
             break;
         case ERASE_CONFIRM:
             header = TXT_SETTINGS_ERASE_STARS;
@@ -351,6 +367,8 @@ static void draw_menu(void) {
 }
 
 void menu_init(void) BANKED {
+    music_hurry = FALSE;
+    pause_theme(music_muted);
     fixed_camera();
     for (UBYTE row = 0; row < MENU_FONT_ROWS; row++) {
         UWORD offset = (UWORD)(26 + row) * image_tile_width;
@@ -433,6 +451,7 @@ void menu_tick(void) BANKED {
         switch (page) {
             case MAIN_MENU:
                 page = main_choices[main_item].page;
+                if (page == SETTINGS) setting = MUSIC_SETTING;
                 if (page == LINK_ROLE) join_game = FALSE;
                 if (page == WORKSHOP) {
                     workshop_open(FALSE);
@@ -464,7 +483,17 @@ void menu_tick(void) BANKED {
                 coop_open(HOST, selected_stage());
                 page = LINK_WAIT;
                 break;
-            case SETTINGS: page = ERASE_CONFIRM; confirm_erase = just_erased = FALSE; break;
+            case SETTINGS:
+                if (setting == MUSIC_SETTING) {
+                    music_muted = !music_muted;
+                    pause_theme(music_muted);
+                    SWITCH_RAM(0);
+                    CAMPAIGN_SAVE->music = music_muted ? MUSIC_OFF : 0;
+                } else {
+                    page = ERASE_CONFIRM;
+                    confirm_erase = just_erased = FALSE;
+                }
+                break;
             case ERASE_CONFIRM:
                 if (confirm_erase) {
                     memset(best, 0, sizeof(best));
@@ -481,7 +510,7 @@ void menu_tick(void) BANKED {
             case RESTAURANT: index = &restaurant_index; count = restaurant_count(); break;
             case LEVEL: index = &level; count = story_places[restaurant_index].count; break;
             case ERASE_CONFIRM: index = &confirm_erase; count = 2; break;
-            case SETTINGS: return;
+            case SETTINGS: index = &setting; count = SETTINGS_COUNT; break;
         }
         if (INPUT_LEFT_PRESSED && *index) (*index)--;
         else if (INPUT_RIGHT_PRESSED && *index+1<count) (*index)++;

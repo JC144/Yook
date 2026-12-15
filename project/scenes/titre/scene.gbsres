@@ -63,6 +63,13 @@
       }
     },
     {
+      "id": "d0778222-95c3-492c-ac5f-b14fd09e3d88",
+      "command": "EVENT_MUSIC_PLAY",
+      "args": {
+        "musicId": "1c199550-227b-4db4-bab1-e1261c792883"
+      }
+    },
+    {
       "id": "beb30fcd-47e9-5bb2-bd8d-5d58bd02f537",
       "command": "EVENT_GBVM_SCRIPT",
       "args": {

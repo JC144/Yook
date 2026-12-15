@@ -502,9 +502,11 @@ def signals(p):
     previous_pot, was_audible = None, False
     for frame in range(1100):
         p.gb.tick(1,True,True)
-        samples=p.gb.sound.ndarray
-        audible=samples.max()!=samples.min()
+        # Music can play throughout this test. Only channel 4 (noise) belongs
+        # exclusively to the kitchen, and its length counter stops the chop.
+        audible = bool(p.gb.memory[0xff26] & 8 and p.gb.memory[0xff21])
         if audible and not was_audible:
+            assert (p.gb.memory[0xff21],p.gb.memory[0xff22]) == (0xd2,0x37)
             onsets.append(frame)
         was_audible=audible
         if p.snap(above_pot) != bowls:
@@ -520,7 +522,7 @@ def signals(p):
     for start,end,interval in [(700,950,16),(1030,1090,4)]:
         ticks=[t for t in changes if start<=t<=end]
         assert len(ticks)>2 and all(b-a==interval for a,b in zip(ticks,ticks[1:]))
-    print("Silent when ready. Burn warning heard. Steam switches from 16 to 4 frames per image.")
+    print("No cue when ready. Burn warning verified. Steam switches from 16 to 4 frames per image.")
 
 
 def replay_bgb(rom, name, demo, expected, directory):

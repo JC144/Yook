@@ -152,6 +152,15 @@ def icon(kind):
         d.point((9,17),fill=0)
         d.line([(11,15),(13,15),(13,20),(15,20)],fill=0)
         im.paste(im.crop((0,8,16,24)).transpose(Image.Transpose.FLIP_LEFT_RIGHT),(16,8))
+    elif kind == "music":
+        # Repeat four tiles in the two apron colours.
+        d.polygon([(7,1),(9,1),(14,5),(14,9),(10,6),(10,12),(7,12)], fill=2, outline=0)
+        d.line((7,1,7,12), fill=0, width=2)
+        d.ellipse((1,9,10,15), fill=2, outline=0, width=2)
+        d.line((4,11,5,11), fill=3)
+        im.paste(im.crop((0,0,16,16)), (16,0))
+        im.paste(PAPER, (0,0,16,16))
+        im.paste(im.crop((16,0,32,16)), (0,8))
     elif kind == "gear":
         cog = [(12,2),(19,2),(20,6),(23,7),(26,5),(30,10),(27,13),(28,17),
                (31,19),(28,25),(24,24),(21,26),(20,30),(13,30),(12,26),
@@ -241,6 +250,8 @@ def draw_menu():
     c.paste(icon("plan"),64,400,SKIN)
     c.paste(icon("stove"),96,400,CLAY)
     c.paste(icon("link"),128,400,SAGE)
+    c.paste(icon("music"),0,432,CLAY)
+    c.tint(16,432,16,16,SAGE)
     c.save("menu")
     # Store doubled glyph rows in ROM. A named kitchen can use any combination
     # without keeping another font or a strip per restaurant in background VRAM.

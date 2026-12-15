@@ -33,7 +33,7 @@ static void menu_format(char *out, const char *pattern, UBYTE n, UBYTE total) {
 }
 
 // 32 px icons are stored five to a row in the menu atlas.
-enum menu_icon { BOOK, GEAR, LIGHTHOUSE, MARKET, CLOCHE, TRASH, BURGER_SIGN = 40, TRUCK_SIGN, KITCHEN_PLAN, STOVE, LINK_CABLE };
+enum menu_icon { BOOK, GEAR, LIGHTHOUSE, MARKET, CLOCHE, TRASH, BURGER_SIGN = 40, TRUCK_SIGN, KITCHEN_PLAN, STOVE, LINK_CABLE, MUSIC_NOTES };
 // The last two of the 18 visible tile rows stay clear on every selection card.
 enum card_row {
     CARD_HEADER = 1, CARD_ICON = 4, CARD_ARROW = 8, CARD_LABEL = 9,

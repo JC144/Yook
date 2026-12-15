@@ -23,7 +23,9 @@ Le tableau indique le temps de réalisation maximal pour chaque note. Tout servi
 | Les Halles | 2 | 7 | 1 min 50 s | 1 min 15 s | 1 min 35 s |
 | Les Halles | 3 | 8 | 2 min 15 s | 1 min 35 s | 1 min 55 s |
 
-**PARAMÈTRES** affiche **EFFACER** avec le libellé **TOUTES LES DONNÉES**. La confirmation s’ouvre sur « Annuler ». Confirmer « Effacer » remet les étoiles à zéro et ramène la campagne au Fast-food.
+**PARAMÈTRES** s’ouvre sur **MUSIQUE**. A active ou désactive le thème du titre, des menus et des services. Chaque cartouche mémorise son réglage. La musique est active par défaut, y compris avec une ancienne sauvegarde. Les effets sonores restent audibles dans les deux cas.
+
+La flèche droite affiche **EFFACER** avec le libellé **TOUTES LES DONNÉES**. La confirmation s’ouvre sur « Annuler ». Confirmer « Effacer » remet les étoiles à zéro et ramène la campagne au Fast-food. Le réglage musical est conservé.
 
 ## Coopération à deux
 
@@ -112,6 +114,8 @@ A...@....#
 Les postes sont solides et s’utilisent depuis une case de sol adjacente. Pour avancer les deux recettes en parallèle, lancer la première soupe, poser une assiette sur le plan de travail, puis y déposer un concombre coupé. Dès que la vapeur apparaît, prendre un bol et servir la soupe. Le concombre attend sur l’assiette jusqu’au retour du cuisinier.
 
 ## Image et son
+
+En cuisine, les deux mélodies et la basse de *Deux tabliers* se poursuivent. La découpe, le mélange, le gril et les alertes de cuisson disposent du canal de bruit. Une livraison ou un refus prend brièvement la place de l’une des mélodies. Le tempo augmente d’un tiers dès que le chrono affiche 0:10, ou dès le début d’un service de dix secondes ou moins. La pause et les recettes suspendent la musique en cuisine. Le bilan interrompt le morceau et le menu retrouve le tempo normal.
 
 Chaque équipement et chaque réserve occupe une case de 16 × 16 px. Au-dessus du sol, du départ du chef ou du bord inférieur de la carte, le symbole et ses états occupent les douze rangées supérieures. Les quatre rangées du bas montrent un tiroir à la couleur du meuble. Au-dessus d’un autre meuble ou d’un mur, chaque état dispose d’un dessin pleine case dans la palette de l’objet. Les chants latéraux se raccordent aux cases solides voisines. Les deux dessins du gril montrent la viande crue, les marques de cuisson, la fumée d’avertissement et la viande brûlée.
 

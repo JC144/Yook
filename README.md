@@ -2,7 +2,11 @@
 
 Ouvrez la ROM Game Boy Color [en français](build/rom/Yook-fr.gbc) ou [en anglais](build/rom/Yook-en.gbc) dans BGB. Appuyez sur **START**, choisissez **HISTOIRE**, puis un restaurant et un niveau. Utilisez **← / →** pour parcourir les choix, **A** pour valider et **B** pour revenir.
 
-La campagne compte **douze niveaux d’origine**. Le Fast-food ouvre en premier, suivi du Food Truck, du Phare et des Halles. Terminez les trois services d’un restaurant pour ouvrir le suivant. Chaque service réussi rapporte une à trois étoiles selon le temps de réalisation. Le jeu sauvegarde automatiquement le meilleur résultat de chaque niveau. Pour remettre la campagne d’origine à zéro, ouvrez **PARAMÈTRES**. Sous **Effacer** apparaît le libellé **TOUTES LES DONNÉES**. Appuyez sur **A**, puis sur **→** et **A** pour confirmer.
+[**Deux tabliers**](assets/music/deux_tabliers.mp3), le thème de Yook, accompagne l’écran titre, les menus et le service. En cuisine, les bruits de découpe et de cuisson remplacent les percussions. Quand le chrono passe au rouge à **0:10**, la musique accélère d’un tiers. La pause et le carnet de recettes suspendent le morceau pendant le service. Pour modifier la boucle de 56 secondes, ouvrez [la partition](assets/music/deux_tabliers.uge) dans l’éditeur de musique de GB Studio.
+
+Dans **PARAMÈTRES → MUSIQUE**, appuyez sur **A** pour couper ou réactiver la musique sur toute la cartouche. Les effets sonores restent actifs. Le jeu mémorise ce choix, y compris après une remise à zéro des étoiles.
+
+La campagne compte **douze niveaux d’origine**. Le Fast-food ouvre en premier, suivi du Food Truck, du Phare et des Halles. Terminez les trois services d’un restaurant pour ouvrir le suivant. Chaque service réussi rapporte une à trois étoiles selon le temps de réalisation. Le jeu sauvegarde automatiquement le meilleur résultat de chaque niveau. Pour remettre la campagne d’origine à zéro, ouvrez **PARAMÈTRES** et appuyez sur **→** pour afficher **EFFACER**. Appuyez sur **A**, puis sur **→** et **A** pour confirmer.
 
 ## Multijoueur au câble Link
 
@@ -132,7 +136,8 @@ Avec Python, Pillow et PyBoy 2.7.0 installés, lancez les parcours à la manette
 python .tools/check_campaign.py build/rom/Yook-fr.gbc
 python .tools/check_service.py build/rom/Yook-fr.gbc --bgb
 python .tools/check_workshop.py build/rom/Yook-en.gbc
+python tests/check_music.py build/rom/Yook-fr.gbc
 python .tools/check_link.py build/rom/Yook-fr.gbc --guest-rom build/rom/Yook-en.gbc --loss
 ```
 
-Le test Link démarre deux instances de BGB et fait servir à J2 un panini cuit par J1. L’option `--loss` interrompt les données dans un sens et injecte des erreurs pendant le service.
+Le test musical vérifie la mémorisation du réglage, les effets sonores avec et sans musique, la pause et le changement de tempo. Le test Link démarre deux instances de BGB et fait servir à J2 un panini cuit par J1. L’option `--loss` interrompt les données dans un sens et injecte des erreurs pendant le service.

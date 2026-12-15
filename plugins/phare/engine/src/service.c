@@ -16,6 +16,7 @@
 #include "worktop.h"
 #include "drawer_map.h"
 #include "service_fx.h"
+#include "yook_music.h"
 
 // One service tick per vertical blank. The CGB refresh rate is 59.7275 Hz.
 #define FRAMES(s) ((UINT16)(((s) * 5973UL + 50UL) / 100UL))
@@ -66,6 +67,8 @@ typedef struct {
 } chef_t;
 static chef_t chefs[2], *chef;
 static UBYTE alert_frames, warning_frames;
+static UBYTE delivery_frames, reject_frames;
+volatile UBYTE music_hurry;
 static void stamp_cell(UBYTE sx, UBYTE sy, UBYTE cell) {
     kitchen_blit(sx, sy, (cell % 10)*2, (cell / 10)*2, 2, 2);
 }
@@ -84,9 +87,17 @@ static void clock_digits(UBYTE seconds, UBYTE row, UBYTE x, UBYTE y) {
     digit(seconds % 10, row, x+3, y);
 }
 
-static void draw_hud_clock(void) {
+static void draw_hud_clock(UBYTE initial) {
+    music_hurry = seconds_left <= CLOCK_ALERT_SECONDS;
     if (seconds_left <= CLOCK_ALERT_SECONDS) clock_alert(seconds_left);
-    else clock_digits(seconds_left, HUD_DIGITS_ROW, 2, HUD_ROW);
+    else {
+        // Leave time for an appliance animation and a music row on the
+        // same frame. Only upload digits that rolled over this second.
+        UBYTE seconds = seconds_left % 60;
+        if (initial || seconds == 59) digit(seconds_left / 60, HUD_DIGITS_ROW, 2, HUD_ROW);
+        if (initial || seconds % 10 == 9) digit(seconds / 10, HUD_DIGITS_ROW, 4, HUD_ROW);
+        digit(seconds % 10, HUD_DIGITS_ROW, 5, HUD_ROW);
+    }
 }
 
 static void draw_item(UBYTE item, UBYTE x, UBYTE y) {
@@ -136,13 +147,26 @@ static void draw_cooker(cooker_t *c) {
     }
 }
 
-// Independent hardware envelopes keep cues short without blocking the game clock.
+// In service the kitchen supplies the percussion. The two pulse channels
+// temporarily yield to their respective cues while the wave bass continues.
+// hUGE still processes the score's tempo effects on the muted noise channel.
+// The lead peaks at 10/15. Keep the cues above it for the first few ticks.
+// A two-tick envelope drops one volume step every 1/32 s. Round its hold
+// time up to whole frames so the driver never cuts off the fade.
+#define REJECT_VOLUME 14u
+#define DELIVERY_VOLUME 13u
+#define WARNING_VOLUME 13u
+#define CUE_ENVELOPE(volume) (((volume) << 4) | 2u)
+#define CUE_FRAMES(volume) (((volume) * 60u + 31u) / 32u)
+
 static void chime(UBYTE pitch, UBYTE octave) {
+    hUGE_mute_mask |= MUSIC_CH_2;
+    reject_frames = CUE_FRAMES(REJECT_VOLUME);
     NR52_REG = 0x80;
     NR50_REG = 0x77;
     NR51_REG |= 0x22;
     NR21_REG = 0x88;
-    NR22_REG = 0xa2;
+    NR22_REG = CUE_ENVELOPE(REJECT_VOLUME);
     NR23_REG = pitch;
     NR24_REG = 0x80 | octave;
 }
@@ -160,12 +184,14 @@ static void noise(UBYTE envelope, UBYTE pitch, UBYTE length) {
 
 // Use pulse 1 for delivery notes and pulse 2 for rejected actions.
 static void delivery_note(UBYTE pitch) {
+    hUGE_mute_mask |= MUSIC_CH_1;
+    delivery_frames = CUE_FRAMES(DELIVERY_VOLUME);
     NR52_REG = 0x80;
     NR50_REG = 0x77;
     NR51_REG |= 0x11;
     NR10_REG = 0;
     NR11_REG = 0x80;
-    NR12_REG = 0x92;
+    NR12_REG = CUE_ENVELOPE(DELIVERY_VOLUME);
     NR13_REG = pitch;
     NR14_REG = 0x87;
 }
@@ -186,8 +212,8 @@ static void advance_cooker(cooker_t *c) {
             station_ready(c->cell, c->rule->cooked);
         }
         if (c->age == c->rule->warn) {
-            noise(0xa2, 0x37, 0);
-            warning_frames = 18;
+            noise(CUE_ENVELOPE(WARNING_VOLUME), 0x37, 0);
+            warning_frames = CUE_FRAMES(WARNING_VOLUME);
         }
     }
 }
@@ -248,7 +274,7 @@ static UBYTE cooker_transfer(cooker_t *c) {
         chef->hand = EMPTY;
         c->active = TRUE;
         c->age = 0;
-        if (c == &cookers[STEAK_GRILL]) noise(0x72, 0x15, 16);
+        if (c == &cookers[STEAK_GRILL]) noise(0xb2, 0x15, 16);
     } else if (c->active && chef->hand == c->rule->vessel && c->age >= c->rule->ready && c->age < c->rule->burnt) {
         chef->hand = c->rule->cooked;
         c->active = FALSE;
@@ -383,8 +409,8 @@ static void chop(UBYTE station, UBYTE pressed) {
         p->frames++;
         if (p->frames == 20 || p->frames == 40 || p->frames == CHOP_FRAMES) {
             draw_board(p);
-            if (station == MIXER) noise(0x61, 0x5b, 46);
-            else noise(0x91, 0x42, 55);
+            if (station == MIXER) noise(0xa1, 0x5b, 46);
+            else noise(0xd1, 0x42, 51); // 13/256 s per chop.
         }
     } else if (pressed & J_B) reject();
 }
@@ -483,6 +509,10 @@ void service_init(void) BANKED {
     service_fx_init();
     kitchen_drawer_display(TRUE);
     seconds_left = active_level.seconds;
+    delivery_frames = reject_frames = 0;
+    hUGE_mute_mask = MUSIC_CH_4;
+    music_sound_cut_mask(MUSIC_CH_4);
+    pause_theme(music_muted);
     kitchen_menu_close();
     service_state = SERVICE_RUNNING;
     served = 0;
@@ -494,7 +524,7 @@ void service_init(void) BANKED {
     tickets[0] = active_level.orders[0];
     tickets[1] = active_level.count > 1 ? active_level.orders[1] : EMPTY;
     next_ticket = 2;
-    draw_hud_clock();
+    draw_hud_clock(TRUE);
     digit(active_level.count, HUD_DIGITS_ROW, 10, HUD_ROW);
     draw_tickets();
 }
@@ -524,7 +554,13 @@ void service_tick(void) BANKED {
         service_state = SERVICE_ABANDONED;
         if (coop_role) coop_leave();
     }
-    if (action != CONTINUE_SERVICE) return;
+    if (action != CONTINUE_SERVICE) {
+        pause_theme(TRUE);
+        return;
+    }
+    pause_theme(music_muted);
+    if (delivery_frames && --delivery_frames == 0) hUGE_mute_mask &= ~MUSIC_CH_1;
+    if (reject_frames && --reject_frames == 0) hUGE_mute_mask &= ~MUSIC_CH_2;
     if (warning_frames) warning_frames--;
     if (service_fx_active && service_fx_tick()) {
         delivery_note(0xac);
@@ -542,7 +578,7 @@ void service_tick(void) BANKED {
     if (second_phase >= 5973) {
         second_phase -= 5973;
         seconds_left--;
-        draw_hud_clock();
+        draw_hud_clock(FALSE);
         if (!seconds_left && service_state == SERVICE_RUNNING) service_state = SERVICE_EXPIRED;
     } else if (seconds_left <= CLOCK_ALERT_SECONDS && second_phase >= 3000 && second_phase < 3100) {
         // Hide just the clock face on the 30th tick of each remaining second.
@@ -552,6 +588,8 @@ void service_tick(void) BANKED {
 }
 
 void service_result(void) BANKED {
+    music_hurry = FALSE;
+    pause_theme(TRUE);
     fixed_camera();
     digit(served, 18, 14, 12);
     digit(active_level.count, 18, 16, 12);

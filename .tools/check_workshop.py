@@ -311,6 +311,8 @@ def test_workshop(rom):
     p.expect_title(p.text("menu.settings"))
     p.keys("a")
     p.expect(None,1,p.text("menu.settings"))
+    p.expect_title(p.text("settings.music"))
+    p.keys("right")
     p.expect(None,13,p.text("settings.all_data"))
     p.keys("a","right","a","b","left","a","right")
     p.expect(None,12,p.text("editor.stars", n=3))

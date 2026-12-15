@@ -267,7 +267,9 @@ def reset_dialog(p):
     p.tap("right")
     arrows(p,True,False)  # Parametres
     p.tap("a")
-    arrows(p,False,False)
+    arrows(p,False,True)  # Music
+    p.tap("right")
+    arrows(p,True,False)  # Erase
     p.tap("a")
     arrows(p,False,True)  # cancel is selected by default
 
