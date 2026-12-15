@@ -31,7 +31,7 @@ UBYTE menu_destination, restaurant, earned_stars;
 UBYTE menu_glyphs[20*MENU_FONT_ROWS], menu_glyph_attrs[20*MENU_FONT_ROWS];
 service_level_t active_level;
 static UBYTE page, main_item, restaurant_index, level, confirm_erase, just_erased;
-static UBYTE reveal_time, pulse_time;
+static UBYTE reveal_time, pulse_time, result_frames;
 static UBYTE join_game;
 
 static UBYTE multi_menu(void) { return main_choices[main_item].page == LINK_ROLE; }
@@ -89,13 +89,34 @@ static void select_level(void) {
     memcpy(design.cells, story_levels[stage].layout, CELL_COUNT);
 }
 
+// Search from start, wrapping within the restaurant before unlocking the next one.
+static UBYTE unfinished_level(UBYTE place, UBYTE start) {
+    UBYTE count = story_places[place].count;
+    for (UBYTE i = 0; i < count; i++) {
+        if (start == count) start = 0;
+        if (!stars_at(story_levels[story_places[place].first + start].slot)) return start;
+        start++;
+    }
+    return count;
+}
+
 static UBYTE missing_prerequisite(void) {
     for (UBYTE i = restaurant_index; i > 0; i--) {
         UBYTE place = i-1;
-        for (UBYTE j = 0; j < story_places[place].count; j++)
-            if (!stars_at(story_levels[story_places[place].first + j].slot)) return place;
+        if (unfinished_level(place, 0) < story_places[place].count) return place;
     }
     return STORY_RESTAURANTS;
+}
+
+static void select_next_unfinished(void) {
+    for (UBYTE place = restaurant_index; place < STORY_RESTAURANTS; place++) {
+        UBYTE next = unfinished_level(place, place == restaurant_index ? level + 1 : 0);
+        if (next < story_places[place].count) {
+            restaurant_index = place;
+            level = next;
+            return;
+        }
+    }
 }
 
 void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED {
@@ -337,10 +358,14 @@ void menu_init(void) BANKED {
         MemcpyBanked(menu_glyph_attrs + row*20, image_attr_ptr + offset, 20, image_attr_bank);
     }
     menu_destination = STAY;
+    result_frames = 0;
     if (page == WORKSHOP) {
         workshop_return();
         workshop_draw();
-    } else draw_menu();
+    } else {
+        if (page == LEVEL && service_state == SERVICE_WON) select_next_unfinished();
+        draw_menu();
+    }
 }
 
 static void palette_vblank(void) {
@@ -478,7 +503,10 @@ void result_tick(void) BANKED {
         }
         return;
     }
-    if (workshop_play == DESIGN_TEST && INPUT_A_PRESSED) {
+    if (main_choices[main_item].page == RESTAURANT) {
+        // Story includes published kitchens. Leave the score visible for four seconds.
+        menu_destination = INPUT_A_PRESSED || INPUT_B_PRESSED || ++result_frames >= 240 ? BACK : STAY;
+    } else if (workshop_play == DESIGN_TEST && INPUT_A_PRESSED) {
         workshop_adjust_after_test();
         menu_destination = BACK;
     } else if (INPUT_B_PRESSED) menu_destination = BACK;

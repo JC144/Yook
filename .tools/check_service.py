@@ -115,6 +115,14 @@ class Pad:
         self.take("board")
         self.frames(62,"b")
         self.frames(2)
+        # The finished board or mixing bowl should stay still until pickup.
+        (x,y), facing = self.posts["board"]
+        dx,dy = DELTAS[facing]
+        x,y = (x+dx)*16, (y+dy)*16
+        fixture = (x,y,x+16,y+16)
+        ready = self.snap(fixture)
+        self.frames(6)
+        assert self.snap(fixture) == ready, (veg, "Finished preparation changed before pickup")
         self.tap("a")
 
     def salad(self):
@@ -134,11 +142,15 @@ class Pad:
         self.take("bowls")
         self.take("pot")
 
-    def serve(self, count, deadline_check=False):
+    def serve(self, count, deadline_check=False, ticket_x=None):
         self.go("pass")
         if deadline_check:
             last_instant(self)
         self.tap("a")
+        if ticket_x is not None:
+            # Only the small rising pictogram remains in the served slot.
+            assert self.gb.screen.image.crop((ticket_x+16,112,ticket_x+48,128)).getcolors(1)
+            assert not self.gb.screen.image.crop((ticket_x,112,ticket_x+16,128)).getcolors(1)
         self.frames(32)
         if count==6:
             assert self.number(112,RESULT_PLATES_Y)==6
@@ -223,7 +235,7 @@ def victory(p):
     assert p.snap(left) == stored_soup and p.snap((56,112,160,128)) == tickets and p.number(64,HUD_TEXT_Y) == 0
     p.take("island_left")
     assert p.snap(hand) == soup and p.snap(left) == empty_left and p.snap(right) == stored_salad
-    p.serve(1)
+    p.serve(1, ticket_x=56)
     p.take("island_right")
     assert p.snap(hand) == salad and p.snap(right) == empty_right
     p.serve(2)
@@ -241,10 +253,41 @@ def victory(p):
     print(f"Sixth delivery at {120-remaining} s, {remaining} s left, 0 burnt soups.")
 
 
+def check_clock_alert(p):
+    face = (0,128,16,144)
+    digits = (16,128,48,144)
+    normal = p.snap(face)
+    other_hud = p.snap((48,128,160,144))
+    p.frames((p.clock()-12)*59)
+    while p.clock()>11:
+        p.frames(5)
+    p.frames(30)
+    assert p.clock()==11 and p.snap(face)==normal
+    blue = p.gb.screen.image.convert("RGB").getpixel((0,128))
+    while p.clock()>10:
+        p.frames(1)  # Catch even a single blank frame as the alert takes over.
+    # The hands, rim, digits and separator all use the same red ink.
+    image = p.gb.screen.image.convert("RGB")
+    red = image.getpixel((6,137))
+    assert red[0] > 2*max(red[1:])
+    for x in range(0,48,8):
+        tile = image.crop((x,128,x+8,144))
+        assert {color for _,color in tile.getcolors()} == {red,blue}
+    lit = p.snap(face)
+    for seconds in range(10,0,-1):
+        assert p.clock()==seconds and p.snap(face)==lit
+        text = p.snap(digits)
+        p.frames(30)
+        assert p.gb.screen.image.crop(face).convert("RGB").getcolors(1) == [(16*16,blue)]
+        assert p.snap(digits)==text and p.snap((48,128,160,144))==other_hud
+        if seconds>1:
+            p.frames(30)
+
+
 def expire(p):
     p.start()
     p.salad()
-    p.serve(1)
+    p.serve(1, ticket_x=112)
     soup1=p.snap((56,112,104,128))
     soup2=p.snap((112,112,160,128))
     assert soup1==soup2
@@ -256,13 +299,18 @@ def expire(p):
     assert hand!=p.snap((144,128,160,144)) and p.number(64,HUD_TEXT_Y)==1
     p.salad()
     p.take("island_right")
+    check_clock_alert(p)
     p.frames(p.clock()*60+90)
     assert p.number(112,RESULT_PLATES_Y)==1
 
 
 def retry(p):
     p.tap("a")
-    p.frames(32)
+    p.frames(40)
+    # This save has all 36 stars, so the last service stays selected.
+    assert p.gb.screen.image.tobytes() == p.level_screen
+    p.tap("a")
+    p.frames(40)  # Match start() so the palette fade is complete before comparing pixels.
     assert p.clock()==120 and p.number(64,HUD_TEXT_Y)==0
     assert min(p.gb.get_sprite(i).x for i in range(2))==64
     assert min(p.gb.get_sprite(i).y for i in range(2))==80
@@ -330,9 +378,16 @@ def pause_menu(p):
 def cooking(p):
     p.start()
     p.take("tomato")
-    raw_tomato = p.snap((144,128,160,144))
+    hand_hud = (88,128,160,144)
+    before = p.gb.screen.image.copy()
     p.take("island_right")
-    assert p.snap((144,128,160,144)) == raw_tomato
+    # Rejecting the raw tomato should only add a centered ! beside MAIN/HAND.
+    after = p.gb.screen.image
+    changed = {(x,y) for x in range(88,160) for y in range(128,144)
+               if before.getpixel((x,y)) != after.getpixel((x,y))}
+    assert changed == {(x,HUD_TEXT_Y+dy) for x in (137,138) for dy in (0,1,2,3,4,6)}
+    p.frames(12)
+    assert p.snap(hand_hud) == before.crop(hand_hud).convert("RGB").tobytes()
     p.take("board")
     p.frames(27,"b")
     p.frames(4)
@@ -441,6 +496,9 @@ def signals(p):
     p.start()
     p.start_soup()
     onsets, changes = [], []
+    above_pot = (0,16,16,32)
+    bowls = p.snap(above_pot)
+    ticket_frames = []
     previous_pot, was_audible = None, False
     for frame in range(1100):
         p.gb.tick(1,True,True)
@@ -449,16 +507,20 @@ def signals(p):
         if audible and not was_audible:
             onsets.append(frame)
         was_audible=audible
+        if p.snap(above_pot) != bowls:
+            ticket_frames.append(frame)
         pot=p.snap((0,32,16,48))
         if pot!=previous_pot:
             changes.append(frame)
         previous_pot=pot
     # The A tap depositing the tomato already consumed a few frames.
-    assert len(onsets)==2 and 470<=onsets[0]<=478 and 1008<=onsets[1]<=1016
+    assert len(onsets) == 1 and 1008 <= onsets[0] <= 1016, onsets
+    assert len(ticket_frames) == 26 and ticket_frames[-1] - ticket_frames[0] == 25
+    assert 470 <= ticket_frames[0] <= 478
     for start,end,interval in [(700,950,16),(1030,1090,4)]:
         ticks=[t for t in changes if start<=t<=end]
         assert len(ticks)>2 and all(b-a==interval for a,b in zip(ticks,ticks[1:]))
-    print("Both audio cues heard. Steam switches from 16 to 4 frames per image.")
+    print("Silent when ready. Burn warning heard. Steam switches from 16 to 4 frames per image.")
 
 
 def replay_bgb(rom, name, demo, expected, directory):
@@ -476,9 +538,9 @@ def replay_bgb(rom, name, demo, expected, directory):
             digits.extend((x,RESULT_TIME_Y) for x in (112,128,136))
         for x,y in digits:
             assert read_digit(img,x,y)==read_digit(expected,x,y), ("BGB",name,x,y)
-    # Replay A from the observed result to verify the reset in BGB itself.
+    # Dismiss the result and confirm the selected level to replay it in BGB.
     retry_movie=directory/(name+"-retry.dem")
-    retry_movie.write_bytes(bytes(8)+bytes([BGB_MASK["a"]])*3+bytes(40))
+    retry_movie.write_bytes(bytes(8)+(bytes([BGB_MASK["a"]])*3+bytes(40))*2)
     subprocess.run([str(exe),"-headless","-nobatt","-rom",str(rom),"-state",str(state),
                     "-demoplay",str(retry_movie),"-screenonexit",str(screen)],check=True,timeout=20)
     with Image.open(screen) as img:

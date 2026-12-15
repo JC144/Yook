@@ -184,22 +184,33 @@ def pattern_id(tile, patterns):
     return patterns.setdefault(data, len(patterns))
 
 
-# Slot 6 supplies the four drawer rows. Only its paint changes by level.
+# Slot 6 supplies the drawers and the salad counter. Other blue artwork
+# tagged with the original palette 6 is remapped to the quay palette.
 CABINET_SLOT = 6
-CABINET_MARKER = 8  # Build-time distinction from the old blue artwork in slot 6.
+CABINET_MARKER = 8
+BUN_PALETTE = 5
 
 
 def kitchen_palette(index):
+    if index == CABINET_MARKER:
+        return CABINET_SLOT
     return 0 if index == CABINET_SLOT else index
 
 
-def cabinet_palette_y(code, stage):
-    # The bare salad counter and empty plate use the drawer's neutral shades throughout.
-    return 0 if code == "S" and stage < 2 else FRONT_Y
-
-
 def cabinet_colors(palettes, theme_palette):
-    return ["172d40", "586c72", palettes[theme_palette][1][2], "fff0cf"]
+    # Soften the tomato and garden paints toward their highlights, leaving
+    # enough contrast for the ivory guide at Game Boy color depth.
+    paint = {3: "f4a87d", 4: "b5cc81"}.get(theme_palette, palettes[theme_palette][1][2])
+    return ["172d40", "586c72", paint, "fff0cf"]
+
+
+def bun_counter_shades(stage):
+    # Cream surface, golden guide. The plate has a dark rim and a cream center.
+    return (0, 1, 3, 2 if stage == 0 else 3)
+
+
+def bun_counter(image, stage):
+    return image.point(list(bun_counter_shades(stage)) + [0]*252)
 
 
 def cabinet_base(mask):
@@ -223,6 +234,15 @@ def symbol(code, stage, source, footprints):
     if code == "U":
         from restaurant_art import burger_drawer_top
         return burger_drawer_top(stage)
+    if code == "S" and stage < 2:
+        image = Image.new("L", (16, FRONT_Y), 2)
+        d = ImageDraw.Draw(image)
+        if stage == 0:
+            d.ellipse((3,1,12,10), outline=3)
+        else:
+            d.ellipse((1,1,14,10), fill=3, outline=0)
+            d.arc((3,2,12,8), 0, 170, fill=1)
+        return image
     # Keep the original pixel grid for shallow drawings. Taller objects are
     # fitted once at the same scale for every frame, including moving steam.
     mask = footprints[code].convert("L")
@@ -239,16 +259,6 @@ def symbol(code, stage, source, footprints):
     box = (0,0,16,height)
     image.paste(source.crop(box).resize(image.size,Image.Resampling.NEAREST), (0,0),
                 mask.crop(box).resize(image.size,Image.Resampling.NEAREST))
-    if code == "S" and not stage:
-        # The empty salad station has an oval plate guide on the work surface.
-        d = ImageDraw.Draw(image)
-        d.ellipse((1,1,14,10), fill=3, outline=0)
-        d.arc((3,2,12,8), 0, 170, fill=1)
-    # Only the deliberately neutral salad guide shares the drawer palette.
-    start = cabinet_palette_y(code, stage)
-    if start < FRONT_Y:
-        neutral = image.crop((0,start,16,FRONT_Y)).point([0,1,1,3]+[0]*252)
-        image.paste(neutral,(0,start))
     return image
 
 
@@ -267,9 +277,12 @@ def worktop_tile(compact, full, mask):
     return tile
 
 
-def bake_stations(canvas, rows, frames):
-    art = {code: (compact, full, kitchen_palette(palette))
+def bake_stations(canvas, rows, frames, theme=None):
+    art = {code: (compact, full, palette)
            for code, stage, compact, full, palette in frames if stage == 0}
+    if theme == "fast_food":
+        compact, full, _ = art["S"]
+        art["S"] = bun_counter(compact, 0), bun_counter(full, 0), BUN_PALETTE
     for y,row in enumerate(rows):
         for x,code in enumerate(row):
             if code not in art:
@@ -278,9 +291,6 @@ def bake_stations(canvas, rows, frames):
             mask = neighbor_mask(rows,x,y)
             px,py = x*16,y*16
             canvas.paste(worktop_tile(compact,full,mask),px,py,palette)
-            start = cabinet_palette_y(code, 0)
-            if not mask & SOUTH and start < FRONT_Y:
-                canvas.tint(px,py+start,16,16-start,CABINET_MARKER)
 
 
 def fixture_drawings(tools):
@@ -313,7 +323,10 @@ def fixture_drawings(tools):
         elif code in "IJ":
             states += shelves
         for stage, (art, color) in enumerate(states):
-            yield code, stage, symbol(code, stage, art, footprints), full_worktop(code, stage, art), color
+            compact = symbol(code, stage, art, footprints)
+            if code == "S" and stage < 2:
+                color = CABINET_MARKER
+            yield code, stage, compact, full_worktop(code, stage, art, compact), color
 
 
 def write_worktop_assets(root, frames, palettes):
@@ -324,43 +337,68 @@ def write_worktop_assets(root, frames, palettes):
     for row, (code, stage, *_art) in enumerate(frames):
         offsets.setdefault(code, [row, 0])[1] += 1
     themes = theme_names(rules)
-    sheet = Image.new("RGB", (256, 16 * (len(frames) + len(themes))))
+    finishes = {theme: cabinet_colors(palettes, rules["cabinetPalettes"][theme]) for theme in themes}
+    drawers = {theme: len(frames) + i for i, theme in enumerate(themes)}
+    # The editor needs each finish in RGB.
+    next_row = len(frames) + len(drawers)
+    cabinet_frames = {}
+    for row, (*_, palette) in enumerate(frames):
+        if palette == CABINET_MARKER:
+            variants = {"lighthouse": row}
+            for theme in themes:
+                if theme not in variants:
+                    variants[theme] = next_row
+                    next_row += 1
+            cabinet_frames[row] = variants
+    sheet = Image.new("RGB", (256, 16 * next_row))
     # Each perspective has its own 16 KiB cartridge bank. Only the two
     # horizontal joins vary within a perspective, in E/W mask order.
     banks = {south: ({}, []) for south in (0, SOUTH)}
-    neutral = cabinet_colors(palettes,rules["cabinetPalettes"][themes[0]])
-    for row,(code,stage,compact,full,palette) in enumerate(frames):
+    symbol_palettes = []
+    def record(compact, full, palette, colors):
+        symbol_palettes.append(kitchen_palette(palette))
         for south, (patterns, parts) in banks.items():
+            height = full.height if south else compact.height
             lookup = []
             for sides in (0, EAST, WEST, EAST | WEST):
                 mask = sides | south
                 tile = worktop_tile(compact,full,mask)
                 lookup.extend(pattern_id(tile.crop((x,y,x+8,y+8)),patterns) for x,y in CORNERS)
-                colored = colorize(tile,palettes[kitchen_palette(palette)][1])
-                if not south:
-                    colored = colored.crop((0,0,16,FRONT_Y))
-                    start = cabinet_palette_y(code, stage)
-                    if start < FRONT_Y:
-                        colored.paste(colorize(tile.crop((0,start,16,FRONT_Y)),neutral),(0,start))
-                for col in (mask,mask+1):
-                    sheet.paste(colored,(16*col,16*row))
+                for index, shades in colors:
+                    colored = colorize(tile.crop((0,0,16,height)), shades)
+                    for col in (mask,mask+1):
+                        sheet.paste(colored,(16*col,16*index))
             parts.append(lookup)
-    for i,theme in enumerate(themes):
-        colors = cabinet_colors(palettes,rules["cabinetPalettes"][theme])
+
+    for row, (_, _, compact, full, palette) in enumerate(frames):
+        if row in cabinet_frames:
+            colors = [(index, finishes[theme]) for theme, index in cabinet_frames[row].items()
+                      if theme != "fast_food"]
+        else:
+            colors = [(row, palettes[kitchen_palette(palette)][1])]
+        record(compact, full, palette, colors)
+
+    # Append only the two remapped surfaces. The drawer keeps its own palette.
+    bun_counter_start = len(symbol_palettes)
+    for stage in (0, 1):
+        row = offsets["S"][0] + stage
+        _, _, compact, full, _ = frames[row]
+        record(bun_counter(compact, stage), bun_counter(full, stage), BUN_PALETTE,
+               [(cabinet_frames[row]["fast_food"], palettes[BUN_PALETTE][1])])
+    for theme, row in drawers.items():
         for mask in range(16):
-            sheet.paste(colorize(cabinet_base(mask),colors),(16*mask,16*(len(frames)+i)))
+            sheet.paste(colorize(cabinet_base(mask),finishes[theme]),(16*mask,16*row))
     editor = root / "story-editor"
     sheet.save(editor / "worktops.png")
-    drawers = {theme: len(frames) + i for i, theme in enumerate(themes)}
     (editor / "fixture-frames.json").write_text(json.dumps(
-        {"symbolHeight": FRONT_Y, "frames": offsets, "drawers": drawers}, indent=2)+"\n")
+        {"symbolHeight": FRONT_Y, "frames": offsets, "drawers": drawers,
+         "cabinetFrames": cabinet_frames}, indent=2)+"\n")
     draw_asset_board(sheet, offsets, drawers, FRONT_Y, rules["tiles"]).save(editor / "kitchen-asset-board.png")
     def rgb(colors):
         return ",".join(f"RGB({int(c[:2],16)>>3},{int(c[2:4],16)>>3},{int(c[4:],16)>>3})"
                         for c in reversed(colors))
-    selected = [cabinet_colors(palettes,rules["cabinetPalettes"][theme]) for theme in themes]
     from draw_art import ident, write_json
-    for theme, colors in zip(themes,selected):
+    for theme, colors in finishes.items():
         # Only the three baked boards need a GB Studio resource. The cartridge
         # can select any of the four finishes on any board at service start.
         if theme in ("fast_food","food_truck","lighthouse"):
@@ -371,16 +409,30 @@ def write_worktop_assets(root, frames, palettes):
         "// Generated by .tools/wall_art.py.\nstatic const palette_color_t kitchen_palettes[] = {" +
         ",".join(rgb(colors) for _,colors in palettes) + "};\n" +
         "static const palette_color_t cabinet_colors[][4] = {\n" +
-        "".join("    {" + rgb(colors) + "},\n" for colors in selected) + "};\n")
+        "".join("    {" + rgb(colors) + "},\n" for colors in finishes.values()) + "};\n")
     for south, (patterns, parts) in banks.items():
         header = ["// Generated by .tools/wall_art.py."]
         if not south:
-            header += ["static const UBYTE idle_frame[] = {" + ",".join(str(offsets.get(chr(c), [0])[0]) for c in range(65,91)) + "};",
-                       "static const UBYTE symbol_palette[] = {" + ",".join(str(kitchen_palette(f[4])) for f in frames) + "};"]
+            header += [f"#define FAST_FOOD_CABINET {themes.index('fast_food')}u",
+                       f"#define BUN_COUNTER_START {bun_counter_start}u",
+                       "static const UBYTE idle_frame[] = {" + ",".join(str(offsets.get(chr(c), [0])[0]) for c in range(65,91)) + "};",
+                       "static const UBYTE symbol_palette[] = {" + ",".join(map(str, symbol_palettes)) + "};"]
         header += ["static const UBYTE patterns[][16] = {", *c_rows(patterns), "};",
                    "static const UWORD fixture_parts[][16] = {", *c_rows(parts), "};"]
         name = "full_worktop_tiles.h" if south else "worktop_tiles.h"
         (root / "plugins/phare/engine/include" / name).write_text("\n".join(header)+"\n")
+
+
+def road_tile():
+    tile = Image.new("L", (16, 16), 1)
+    d = ImageDraw.Draw(tile)
+    d.line((0,0,15,0), fill=0)
+    d.point([(2,4),(3,4),(11,2),(7,12),(14,13)], fill=0)
+    d.point([(13,5),(1,11)], fill=2)
+    # Leave a gap between consecutive lane markings.
+    d.rectangle((3,7,12,8), fill=3)
+    d.line((0,15,15,15), fill=0)
+    return tile
 
 
 def write_wall_assets(root, styles, palettes):
@@ -414,16 +466,20 @@ def write_wall_assets(root, styles, palettes):
                     d.line([(5,8),(7,7),(10,8)], fill=2)
                     d.point((7,5), 3)
                 elif detail == "wheel":
-                    d.ellipse((2,2,13,13), fill=0, outline=1)
-                    d.ellipse((5,5,10,10), fill=2, outline=3)
-                    d.rectangle((7,7,8,8), fill=1)
+                    # Let the tire meet the ground at the bottom of the truck.
+                    dy = 2 if material == "metal" and not mask & SOUTH else 0
+                    d.ellipse((2,2+dy,13,13+dy), fill=0, outline=1)
+                    d.ellipse((5,5+dy,10,10+dy), fill=2, outline=3)
+                    d.rectangle((7,7+dy,8,8+dy), fill=1)
                 tiles.append(tile)
             record(tiles, palette)
     floor_start = len(maps)
     marked_floors = []
     for detail in floor_details:
         for theme in theme_names(rules):
-            if theme in ("fast_food", "food_truck"):
+            if detail == "road":
+                tile, palette = road_tile(), 0
+            elif theme in ("fast_food", "food_truck"):
                 tile, palette = kitchen_tile(".", 0, 0, theme == "food_truck")
             else:
                 tile, palette = fixture("floor"), 2 if theme == "lighthouse" else 1
@@ -444,7 +500,10 @@ def write_wall_assets(root, styles, palettes):
                 d.line((8,11,11,9), fill=2)
             record([tile], palette)
             marked = tile.copy()
-            ImageDraw.Draw(marked).polygon([(7,2),(13,9),(9,9),(9,13),(6,13),(6,9),(2,9)], fill=0)
+            pen = ImageDraw.Draw(marked)
+            if detail == "road":
+                pen.rectangle((3,7,12,8), fill=1)
+            pen.polygon([(7,2),(13,9),(9,9),(9,13),(6,13),(6,9),(2,9)], fill=3 if detail == "road" else 0)
             marked_floors.append([pattern_id(marked.crop((x,y,x+8,y+8)),patterns) for x,y in CORNERS])
     sheet.save(root / "story-editor/walls.png")
     header = ["// Generated by .tools/wall_art.py.", f"#define FLOOR_START {floor_start}",

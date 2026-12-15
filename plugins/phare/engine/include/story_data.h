@@ -4,11 +4,10 @@
 #define STORY_SAVE_BYTES 16
 #ifdef STORY_TABLES
 static const char story_plan_0[] = "1TDLS11...K.....1...R..@..1...A..J111...U..G......N..I......1X11......";
-static const char story_plan_1[] = "11T1D1L111K........1R........G1...IJ...1U........XN...@....S1111111A11";
-static const char story_plan_2[] = "222222222222222222222P22V22W222...@....G2H2I2F2JX222222222222222222222";
-static const char story_plan_3[] = "33T3D3C333B........3M........G3...IJ...3S........XA...@....33333333333";
-static const char story_plan_4[] = "44T4D4C444B........4M........G4...IJ...4S........XA...@....44444444444";
-static const UBYTE story_details_0[] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,32,128,0};
+static const char story_plan_1[] = "222222222222222222222P22V22W222...@....G2H2I2F2JX22222222222..........";
+static const char story_plan_2[] = "33T3D3C333B........3M........G3...IJ...3S........XA...@....33333333333";
+static const char story_plan_3[] = "44T4D4C444B........4M........G4...IJ...4S........XA...@....44444444444";
+static const UBYTE story_details_0[] = {0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,255,255,15};
 static const UBYTE story_details_1[] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,4,1};
 static const struct { UBYTE first, count, icon; const char *name, *finish; } story_places[] = {
     {0, 3, BURGER_SIGN, "FAST-FOOD", "TERMINER FAST-FOOD"},
@@ -18,16 +17,16 @@ static const struct { UBYTE first, count, icon; const char *name, *finish; } sto
 };
 static const struct { UBYTE slot, scene, cabinet, floor; const UBYTE *details; const char *name, *layout; service_level_t service; } story_levels[] = {
     {8, CUSTOM_KITCHEN, 0, 0, 0, "NIVEAU 1", story_plan_0, {110, 75, 95, 5, {BURGER, SIDE_SALAD, BURGER, SIDE_SALAD, BURGER}}},
-    {9, FAST_FOOD, 0, 0, 0, "NIVEAU 2", story_plan_1, {125, 85, 105, 6, {SIDE_SALAD, BURGER, BURGER, SIDE_SALAD, SIDE_SALAD, BURGER}}},
-    {10, FAST_FOOD, 0, 0, 0, "NIVEAU 3", story_plan_1, {145, 105, 125, 8, {BURGER, BURGER, SIDE_SALAD, BURGER, SIDE_SALAD, SIDE_SALAD, BURGER, BURGER}}},
-    {12, FOOD_TRUCK, 1, 1, story_details_0, "NIVEAU 1", story_plan_2, {75, 44, 60, 5, {HOT_PANINI, WAFFLE, HOT_PANINI, WAFFLE, HOT_PANINI}}},
-    {13, FOOD_TRUCK, 1, 1, story_details_0, "NIVEAU 2", story_plan_2, {85, 55, 70, 6, {WAFFLE, HOT_PANINI, WAFFLE, WAFFLE, HOT_PANINI, WAFFLE}}},
-    {14, FOOD_TRUCK, 1, 1, story_details_0, "NIVEAU 3", story_plan_2, {100, 68, 84, 8, {HOT_PANINI, WAFFLE, WAFFLE, HOT_PANINI, HOT_PANINI, WAFFLE, HOT_PANINI, WAFFLE}}},
-    {0, PHARE, 2, 2, story_details_1, "NIVEAU 1", story_plan_3, {120, 80, 100, 6, {SOUP, SALAD, SOUP, SALAD, SALAD, SOUP}}},
-    {1, PHARE, 2, 2, story_details_1, "NIVEAU 2", story_plan_3, {95, 55, 75, 5, {SALAD, SALAD, SOUP, SALAD, SOUP}}},
-    {2, PHARE, 2, 2, story_details_1, "NIVEAU 3", story_plan_3, {125, 85, 105, 7, {SOUP, SOUP, SALAD, SOUP, SALAD, SALAD, SOUP}}},
-    {4, HALLES, 3, 3, 0, "NIVEAU 1", story_plan_4, {100, 60, 80, 6, {SALAD, SALAD, SOUP, SALAD, SOUP, SALAD}}},
-    {5, HALLES, 3, 3, 0, "NIVEAU 2", story_plan_4, {110, 75, 95, 7, {SOUP, SALAD, SALAD, SALAD, SOUP, SALAD, SOUP}}},
-    {6, HALLES, 3, 3, 0, "NIVEAU 3", story_plan_4, {135, 95, 115, 8, {SOUP, SOUP, SALAD, SALAD, SOUP, SALAD, SOUP, SALAD}}}
+    {9, CUSTOM_KITCHEN, 0, 0, 0, "NIVEAU 2", story_plan_0, {125, 85, 105, 6, {SIDE_SALAD, BURGER, BURGER, SIDE_SALAD, SIDE_SALAD, BURGER}}},
+    {10, CUSTOM_KITCHEN, 0, 0, 0, "NIVEAU 3", story_plan_0, {145, 105, 125, 8, {BURGER, BURGER, SIDE_SALAD, BURGER, SIDE_SALAD, SIDE_SALAD, BURGER, BURGER}}},
+    {12, CUSTOM_KITCHEN, 1, 1, story_details_0, "NIVEAU 1", story_plan_1, {75, 44, 60, 5, {HOT_PANINI, WAFFLE, HOT_PANINI, WAFFLE, HOT_PANINI}}},
+    {13, CUSTOM_KITCHEN, 1, 1, story_details_0, "NIVEAU 2", story_plan_1, {85, 55, 70, 6, {WAFFLE, HOT_PANINI, WAFFLE, WAFFLE, HOT_PANINI, WAFFLE}}},
+    {14, CUSTOM_KITCHEN, 1, 1, story_details_0, "NIVEAU 3", story_plan_1, {100, 68, 84, 8, {HOT_PANINI, WAFFLE, WAFFLE, HOT_PANINI, HOT_PANINI, WAFFLE, HOT_PANINI, WAFFLE}}},
+    {0, PHARE, 2, 2, story_details_1, "NIVEAU 1", story_plan_2, {120, 80, 100, 6, {SOUP, SALAD, SOUP, SALAD, SALAD, SOUP}}},
+    {1, PHARE, 2, 2, story_details_1, "NIVEAU 2", story_plan_2, {95, 55, 75, 5, {SALAD, SALAD, SOUP, SALAD, SOUP}}},
+    {2, PHARE, 2, 2, story_details_1, "NIVEAU 3", story_plan_2, {125, 85, 105, 7, {SOUP, SOUP, SALAD, SOUP, SALAD, SALAD, SOUP}}},
+    {4, HALLES, 3, 3, 0, "NIVEAU 1", story_plan_3, {100, 60, 80, 6, {SALAD, SALAD, SOUP, SALAD, SOUP, SALAD}}},
+    {5, HALLES, 3, 3, 0, "NIVEAU 2", story_plan_3, {110, 75, 95, 7, {SOUP, SALAD, SALAD, SALAD, SOUP, SALAD, SOUP}}},
+    {6, HALLES, 3, 3, 0, "NIVEAU 3", story_plan_3, {135, 95, 115, 8, {SOUP, SOUP, SALAD, SALAD, SOUP, SALAD, SOUP, SALAD}}}
 };
 #endif

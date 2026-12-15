@@ -84,8 +84,10 @@ def wall_skins(page, url, folder):
     page.locator("#undo").click()
     assert tile(26) == samples["Fast-food"][5]
 
-    # The second service uses the native Fast-food board.
-    page.locator(".level-row").nth(1).click()
+    # Test the native Fast-food board separately from the three Story kitchens.
+    page.get_by_role("button", name="New level").click()
+    page.get_by_label("Starting layout and service").select_option("theme")
+    page.locator("#confirm").click()
     floor_before_skin_change = tile(11)
     floor = tile(11)
     page.locator("#palette").get_by_role("button", name="Wall", exact=True).click()
@@ -117,14 +119,14 @@ def wall_skins(page, url, folder):
     export = folder / "skinned.json"
     downloaded.value.save_as(export)
     story = read(export)
-    level = story["restaurants"][0]["levels"][1]
+    level = story["restaurants"][0]["levels"][-1]
     assert level["wallSkin"] == "market" and level["wallSkins"] == {"0":"food_truck"}
     assert "layout" not in level
     header = compile_story(story, read(ROOT / "story-editor/kitchens.json"), load_catalog(), "en")
     assert '"24T4D4L444' in header
     page.locator("#file").set_input_files(export)
     page.locator("#confirm").click()
-    page.locator(".level-row").nth(1).click()
+    page.locator(".level-row").last.click()
     assert tile(0) == samples["Food Truck"][6] and tile(11) == floor
     page.locator("#palette").get_by_role("button", name="Wall", exact=True).click()
     pick("Original")
@@ -134,7 +136,7 @@ def wall_skins(page, url, folder):
     level["wallSkins"]["11"] = "market"  # This is a floor tile.
     export.write_text(json.dumps(story), encoding="utf-8")
     page.locator("#file").set_input_files(export)
-    assert "Invalid wall skin" in page.locator("#notice").inner_text()
+    page.locator("#notice").filter(has_text="Invalid wall skin").wait_for()
     try:
         compile_story(story, read(ROOT / "story-editor/kitchens.json"), load_catalog(), "fr")
     except ValueError as error:
@@ -212,8 +214,15 @@ def appearance(page, url, folder):
         page.locator("#palette").get_by_role("button", name=name, exact=True).click()
 
     grill, tomato, floor = (tile(i) for i in (20, 1, 11))
+    # A wall below the salad counter hides the drawer but keeps the finish.
+    brush("Wall")
+    cells.nth(14).click()
+    salad = tile(4)
     page.get_by_label("Cabinets", exact=True).select_option("lighthouse")
     assert tile(20) == grill and tile(1) != tomato and tile(11) == floor
+    assert tile(4) != salad
+    brush("Floor")
+    cells.nth(14).click()
     page.get_by_label("Floor", exact=True).select_option("lighthouse")
     assert tile(11) != floor
     brush("Floor")
@@ -221,6 +230,10 @@ def appearance(page, url, folder):
     cells.nth(11).click()
     repaired = tile(11)
     assert tile(12) != repaired
+    page.locator("#detail-brush").select_option("road")
+    cells.nth(13).click()
+    road = tile(13)
+    assert road not in (repaired, tile(12))
     brush("Chef start")
     cells.nth(11).click()
     assert tile(11) == repaired
@@ -239,12 +252,12 @@ def appearance(page, url, folder):
     downloaded.value.save_as(export)
     story = read(export)
     level = story["restaurants"][0]["levels"][0]
-    assert level["floorVariations"] == {"11": "repair"} and level["wallVariations"] == {"0": "porthole"}
+    assert level["floorVariations"] == {"11": "repair", "13": "road"} and level["wallVariations"] == {"0": "porthole"}
     assert level["cabinetSkin"] == level["floorSkin"] == "lighthouse"
     compile_story(story, read(ROOT / "story-editor/kitchens.json"), load_catalog(), "fr")
     page.locator("#file").set_input_files(export)
     page.locator("#confirm").click()
-    assert tile(0) == decorated and tile(11) == repaired
+    assert tile(0) == decorated and tile(11) == repaired and tile(13) == road
     # Fixtures clear scenery when painted over it.
     brush("Trash bin")
     cells.nth(11).click()

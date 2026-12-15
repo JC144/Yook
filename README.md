@@ -29,7 +29,7 @@ Dans **Tile palette**, choisissez une case puis peignez le plan de 10 × 7 cases
 
 Dans **Kitchen appearance**, choisissez le meuble, le mur et le sol du niveau. Chaque réglage hérite du thème du restaurant par défaut. Les équipements et les réserves gardent leurs couleurs propres sur tous les meubles. Les plans de travail voisins se raccordent horizontalement. Le tiroir apparaît au-dessus du sol, du départ du chef ou du bord inférieur du plan. Si un autre meuble ou un mur occupe la case juste en dessous, un dessin agrandi de l’équipement ou de la réserve occupe les 16 × 16 pixels. Le gril montre les mêmes étapes de cuisson dans chaque restaurant et dans les cuisines personnalisées. La [planche des équipements et des réserves](story-editor/kitchen-asset-board.png) présente les deux dessins côte à côte.
 
-Pour placer un hublot ou une roue, choisissez **Kitchen → Wall**, puis une option de **Paint variation**. **Floor** propose une réparation et des rayures. Choisissez **Plain** pour enlever un motif. Le hublot est un décor de mur. Le poste **Serving window** permet de servir les commandes. **Wall skin** permet aussi de peindre une autre texture sur une seule case ou de l’appliquer à tous les murs.
+Pour placer un hublot ou une roue, choisissez **Kitchen → Wall**, puis une option de **Paint variation**. **Floor** propose une réparation, des rayures et une route. Pour tracer la chaussée du Food Truck, choisissez **Floor → Road** et peignez une rangée horizontale. Les tirets blancs s’alignent d’une case à l’autre. Choisissez **Plain** pour enlever un motif. Le hublot est un décor de mur. Le poste **Serving window** permet de servir les commandes. **Wall skin** permet aussi de peindre une autre texture sur une seule case ou de l’appliquer à tous les murs.
 
 Les champs facultatifs du JSON sont `cabinetSkin`, `wallSkin` et `floorSkin`. Les thèmes sont `fast_food`, `food_truck`, `lighthouse` et `market`. Les murs acceptent aussi `original`. Les textures locales (`wallSkins`) et les motifs (`wallVariations` et `floorVariations`) utilisent le numéro de case de 0 à 69. Par exemple, `"wallVariations": {"62":"porthole"}` place un hublot sur le troisième mur de la dernière rangée. Les codes du plan, les collisions et les recettes restent indépendants de ces choix.
 
@@ -90,7 +90,7 @@ En cuisine, **START** ouvre le menu de pause sur **REPRENDRE**. Déplacez la spa
 ### Fast-food
 
 - **Burger.** Prenez un steak haché cru en haut à gauche et posez-le sur le gril juste en dessous. Pendant les 6 secondes de cuisson, posez un pain sur le poste burger, juste au-dessus du bac à pains. Coupez une tomate à la planche. Ajoutez le steak cuit et la tomate coupée sur le pain, dans l’ordre voulu. Prenez le burger avec **A**.
-- **Salade de laitue.** Posez une assiette sur le comptoir en bas à droite. Ajoutez une tomate coupée et une feuille de laitue crue, puis reprenez l’assiette garnie avec **A**.
+- **Salade de laitue.** Prenez une assiette sous le gril et posez-la sur le comptoir en haut, juste à droite de la laitue. Ajoutez une tomate coupée et une feuille de laitue crue, puis reprenez l’assiette garnie avec **A**.
 
 ### Food Truck
 
@@ -100,11 +100,11 @@ En cuisine, **START** ouvre le menu de pause sur **REPRENDRE**. Déplacez la spa
 ### Le Phare et Les Halles
 
 - **Salade du jardin.** Prenez une assiette sur la pile en bas à gauche et posez-la sur le plan de travail juste au-dessus. Ajoutez une tomate et un concombre coupés, dans l’ordre voulu. Appuyez sur **A** les mains vides pour prendre l’assiette garnie.
-- **Soupe.** Coupez une tomate et déposez-la dans la marmite. Au tintement après 8 secondes, prenez un bol sur la pile juste au-dessus de la marmite. Revenez face à la marmite et appuyez sur **A** pour le remplir. Le crépitement à 17 secondes vous laisse encore 3 secondes avant que la soupe brûle.
+- **Soupe.** Coupez une tomate et déposez-la dans la marmite. Après 8 secondes, la vapeur indique que la soupe est prête. Prenez un bol sur la pile juste au-dessus de la marmite. Revenez face à la marmite et appuyez sur **A** pour le remplir. Le crépitement à 17 secondes vous laisse encore 3 secondes avant que la soupe brûle.
 
 Dans chaque cuisine, deux emplacements permettent de garder des plats prêts. Dans le camion, ils se trouvent sur le comptoir du bas. Appuyez sur **A** pour poser un plat, puis sur **A** les mains vides pour le reprendre. Le guichet accepte chacun des deux tickets affichés.
 
-Au bilan, **A** relance le même service et **B** revient au choix du niveau.
+En **HISTOIRE**, le bilan reste affiché quatre secondes. Appuyez sur **A** ou **B** pour revenir plus vite au choix du niveau. Après une victoire, le jeu sélectionne le prochain niveau sans étoile. Il propose d’abord les niveaux restants du restaurant en cours, puis passe au suivant. Si tous les niveaux sont terminés ou si le temps est écoulé, le dernier niveau joué reste sélectionné. **A** lance le niveau affiché.
 
 ## Modifier et compiler
 

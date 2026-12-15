@@ -69,7 +69,8 @@ void draw_terrain(UBYTE cell, UBYTE style, UBYTE floor) BANKED {
         row = detail*WALL_STYLES + style;
         UBYTE mask = kitchen_neighbors(cell);
         parts = wall_parts[row] + 4*mask;
-        if (!detail && mask < 13) {
+        // Groups 0..3 hold floor finishes. Cache connected walls in 4..15.
+        if (!detail && mask && mask < 13) {
             if (cache_wall == 255) cache_wall = style;
             if (style == cache_wall) group = 3+mask;
         }

@@ -52,7 +52,7 @@ Ce premier service introduit une décision simple. Une soupe cuit toute seule pe
 - **Fiches recettes.** SELECT ouvre le carnet depuis le choix du niveau, pendant le service ou en pause. Il présente chaque plat commandé une seule fois, dans son ordre d’apparition. Chaque fiche illustre les ingrédients et décrit les trois étapes de préparation. Gauche et droite changent de fiche. B ou SELECT ramène à l’écran précédent. Le chrono, la découpe et la cuisson restent suspendus pendant toute la lecture.
 - **Pendant le service.** Au premier niveau du Phare, les six tickets suivent l’ordre soupe, salade, soupe, salade, salade, soupe. Deux sont visibles à la fois. Le joueur peut servir l’un ou l’autre. Une livraison valide retire le plus ancien ticket correspondant, avance le compteur d’un plat et révèle le ticket suivant s’il en reste un.
 - **Fin du service.** La dernière livraison déclenche aussitôt la victoire. Une livraison effectuée sur le dernier instant de jeu compte avant l’évaluation du chrono. Le bilan indique le nombre de plats servis et, en cas de victoire, les étoiles obtenues sur cet essai et le temps restant.
-- **Nouvelle tentative.** Depuis le bilan, A relance le même niveau avec ses tickets et son chrono initial, les mains et les postes vides. B revient au choix du niveau.
+- **Retour en Histoire.** Le bilan revient au choix du niveau après quatre secondes ou dès que le joueur appuie sur A ou B. Après une victoire, la sélection avance jusqu’au prochain niveau sans étoile. Elle reprend au début du restaurant s’il reste un niveau à terminer, puis passe aux restaurants suivants une fois celui-ci terminé. Dans MES RESTOS, la recherche suit uniquement l’ordre des créations publiées. Si tous les niveaux sont terminés ou si le temps est écoulé, la sélection reste sur le dernier niveau joué.
 
 ## Commandes
 
@@ -70,7 +70,7 @@ Une action incompatible laisse les objets en place et produit un son bref. C’e
 
 | Plat | Préparation | Retrait |
 |---|---|---|
-| Soupe de tomate | Couper une tomate et la déposer dans la marmite vide. La cuisson démarre immédiatement et dure 8 s. | Au tintement, prendre un bol vide sur la pile. Face à la marmite, A remplit le bol et libère la marmite. À 20 s après le dépôt, la soupe brûle. A avec les mains vides permet alors de nettoyer la marmite. |
+| Soupe de tomate | Couper une tomate et la déposer dans la marmite vide. La cuisson démarre immédiatement et dure 8 s. | Dès que la vapeur apparaît, prendre un bol vide sur la pile. Face à la marmite, A remplit le bol et libère la marmite. À 20 s après le dépôt, la soupe brûle. A avec les mains vides permet alors de nettoyer la marmite. |
 | Salade du jardin | Prendre une assiette vide sur la pile et la poser sur le plan de travail. Y déposer une tomate et un concombre coupés, dans l’ordre voulu. Le premier légume reste sur l’assiette pendant la préparation du second. | Après le second dépôt, A avec les mains vides prend l’assiette garnie et libère le plan de travail. Il faut une nouvelle assiette pour la salade suivante. |
 
 Les bacs fournissent les légumes crus à volonté. Sur la planche, A dépose le légume cru puis, après découpe, récupère le légume coupé. Les piles de vaisselle fournissent un bol ou une assiette par pression sur A, les mains vides. Le guichet accepte uniquement les plats terminés correspondant à un ticket visible. La poubelle détruit l’objet tenu, y compris un plat complet, sans modifier les tickets.
@@ -109,17 +109,17 @@ A...@....#
 | G · X | Guichet de livraison, poubelle |
 | @ · . · # | Départ du cuisinier face au nord, sol praticable, obstacle fixe |
 
-Les postes sont solides et s’utilisent depuis une case de sol adjacente. Pour avancer les deux recettes en parallèle, lancer la première soupe, poser une assiette sur le plan de travail, puis y déposer un concombre coupé. Au tintement, prendre un bol et servir la soupe. Le concombre attend sur l’assiette jusqu’au retour du cuisinier.
+Les postes sont solides et s’utilisent depuis une case de sol adjacente. Pour avancer les deux recettes en parallèle, lancer la première soupe, poser une assiette sur le plan de travail, puis y déposer un concombre coupé. Dès que la vapeur apparaît, prendre un bol et servir la soupe. Le concombre attend sur l’assiette jusqu’au retour du cuisinier.
 
 ## Image et son
 
 Chaque équipement et chaque réserve occupe une case de 16 × 16 px. Au-dessus du sol, du départ du chef ou du bord inférieur de la carte, le symbole et ses états occupent les douze rangées supérieures. Les quatre rangées du bas montrent un tiroir à la couleur du meuble. Au-dessus d’un autre meuble ou d’un mur, chaque état dispose d’un dessin pleine case dans la palette de l’objet. Les chants latéraux se raccordent aux cases solides voisines. Les deux dessins du gril montrent la viande crue, les marques de cuisson, la fumée d’avertissement et la viande brûlée.
 
-Le restaurant fournit les styles du meuble, des murs et du sol que le niveau peut remplacer individuellement. Les motifs locaux se posent sur le terrain. Un hublot et une roue restent des murs solides. Les réparations et rayures de sol sont praticables, y compris au départ du chef.
+Le restaurant fournit les styles du meuble, des murs et du sol que le niveau peut remplacer individuellement. Les motifs locaux se posent sur le terrain. Un hublot et une roue restent des murs solides. Les réparations, les rayures et la route sont des motifs de sol praticables, y compris au départ du chef. Dans les trois services du Food Truck, la route passe sous les roues et reste séparée de l’allée par la carrosserie.
 
 Le bandeau inférieur se lit sur deux lignes de 16 px. La première montre les deux tickets de gauche à droite, avec une silhouette de bol fumant ou d’assiette garnie. La seconde affiche le temps en `M:SS`, le nombre de plats livrés sur l’objectif du niveau et l’icône de l’objet tenu. Une case de ticket libérée en fin de file reste vide.
 
-La planche montre trois étapes de découpe. La marmite bouillonne pendant la cuisson, laisse monter un panache de vapeur dès que la soupe est prête, puis montre une croûte noire si elle brûle. Un tintement à 8 s et un crépitement à 17 s signalent qu’il faut revenir. Pendant les trois dernières secondes avant de brûler, le panache accélère aussi. Chaque signal sonore a ainsi un indice visible à l’échelle réelle de l’écran.
+La planche montre trois étapes de découpe. La marmite bouillonne pendant la cuisson. À 8 s, un panache de vapeur indique en silence que la soupe est prête. À 17 s, un crépitement retentit et la vapeur accélère. Trois secondes plus tard, la soupe brûle et une croûte noire apparaît.
 
 ## Réalisation
 
@@ -138,6 +138,6 @@ Dessiner dans le décor les deux piles de vaisselle et les états du plan de tra
 | Servir la salade avant la soupe d’ouverture, puis présenter une autre salade. | La première salade fait apparaître le troisième ticket, une soupe. La seconde salade est refusée et reste en main. |
 | Laisser une soupe dans la marmite pendant 20 s de jeu, vider la marmite et relancer une cuisson. | Les états prêt et brûlé se distinguent sans le son. Une nouvelle soupe peut être cuite et livrée dans la même partie. |
 | Mettre en pause à mi-cuisson pendant 10 s réelles, puis reprendre. | Le chrono retrouve sa valeur et la soupe demande encore environ 4 s de jeu pour être prête. |
-| Jouer à vitesse normale dans BGB, une fois jusqu’à six livraisons et une fois en laissant expirer le temps. | Un joueur seul peut gagner avec les réglages initiaux. Chaque issue affiche le bon bilan. A permet de rejouer immédiatement dans l’état initial. |
+| Jouer à vitesse normale dans BGB, une fois jusqu’à six livraisons et une fois en laissant expirer le temps. | Chaque issue affiche le bon bilan puis le choix du niveau. A lance le service sélectionné avec son chrono initial, les mains et les postes vides. |
 
 Les 120 s de service et la fenêtre de retrait de 12 s sont les premières valeurs à éprouver en jeu. Lors du premier essai solo, relever le temps de la sixième livraison et le nombre de soupes brûlées pour ajuster la difficulté.

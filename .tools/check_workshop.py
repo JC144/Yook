@@ -5,10 +5,11 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
-from check_campaign import CARD_STARS_Y, arrows, kitchen, main_menu, medals, prepare_order
+from check_campaign import CARD_STARS_Y, arrows, kitchen, main_menu, medals, play, prepare_order
 from check_service import COMPLETE_SAVE, HUD_TEXT_Y, Pad, ROOT, POSTS, RESULT_PLATES_Y
 from localization import MENU_ALPHABET
 from menu_art import menu_shape
+from restaurant_art import layout
 
 
 def mask(tile):
@@ -137,13 +138,13 @@ def test_soup_animation(rom):
 
 
 def test_grill_animation(rom):
-    # Story 1 uses the workshop scene; Story 2 uses the native Fast-food background.
+    # Compare all three Story kitchens with the exposed grill in the editor template.
     grill = (0,32,16,48)
     cycles = []
-    for level, orders in enumerate(("BVBVB", "VBBVVB", "BV")):
-        p = Editor(rom) if level == 2 else Pad(rom)
+    for level in (1, 2, 3, None):
+        p = Editor(rom) if level is None else Pad(rom)
         try:
-            if level == 2:
+            if level is None:
                 p.boot()
                 p.keys("a","down","down","a","a")  # Fast-food template's plan.
                 p.cx, p.cy, p.brush = 4, 5, 0
@@ -156,14 +157,21 @@ def test_grill_animation(rom):
                 p.keys("a")
                 assert p.snap(grill) == exposed
                 p.keys("start")
+                p.floor = layout("fast_food")
+                p.floor[3] = "." + p.floor[3][1:]
+                p.posts = dict(POSTS, steak=((1,1),"left"))
             else:
                 main_menu(p)
                 p.tap("a")
                 p.tap("a")
-                if level: p.tap("right")
+                for _ in range(level-1): p.tap("right")
                 p.tap("a")
+                kitchen(p, "B")
             p.frames(45)
-            kitchen(p, orders)
+            if level == 1:
+                kitchen_view = p.snap((0,0,160,112))
+            elif level is not None:
+                assert p.snap((0,0,160,112)) == kitchen_view, ("Fast-food", level)
             idle = p.snap(grill)
             p.take("steak")
             p.take("pot")
@@ -186,11 +194,11 @@ def test_grill_animation(rom):
         finally:
             p.gb.stop(False)
     symbol, base = (0,0,16,12), (0,12,16,16)
-    for story, native, exposed in zip(*cycles):
-        assert story.tobytes() == native.tobytes()
-        assert native.crop(symbol).tobytes() != exposed.crop(symbol).tobytes()
-        assert exposed.crop(base).tobytes() == cycles[2][0].crop(base).tobytes()
-        assert native.crop(base).tobytes() != exposed.crop(base).tobytes()
+    for first, second, third, exposed in zip(*cycles):
+        assert first.tobytes() == second.tobytes() == third.tobytes()
+        assert first.crop(symbol).tobytes() != exposed.crop(symbol).tobytes()
+        assert exposed.crop(base).tobytes() == cycles[-1][0].crop(base).tobytes()
+        assert first.crop(base).tobytes() != exposed.crop(base).tobytes()
     print("All eight grill frames play in both the full-tile and drawer views.")
 
 
@@ -324,9 +332,29 @@ def test_workshop(rom):
     print("Editor, validation, undo, six mixed recipes, test timing, publication, shared stars, copy, order and cold boot verified.")
 
 
+def test_published_selection(rom):
+    p = Editor(rom)
+    try:
+        p.boot()
+        # Publish two different kitchens with a draft between them.
+        p.keys("a","down","down","down","a",*(["down"]*6),"a")
+        p.keys("right","a","a","b")
+        p.keys("right","a","down","a",*(["down"]*6),"a")
+        p.keys("b","left","left","a",*(["right"]*4),"a")
+        p.expect_title(p.text("editor.default_name",n=1))
+        play(p,"PW",120,dismiss="a")
+        p.expect_title(p.text("editor.default_name",n=3))
+        medals(p,CARD_STARS_Y,0)
+        play(p,"SL",120,dismiss=None)
+        p.expect_title(p.text("editor.default_name",n=3))
+        medals(p,CARD_STARS_Y,3)
+    finally:
+        p.gb.stop(False)
+    print("Story selects the next published kitchen and stays on the last one when all are complete.")
+
+
 def test_legacy_appearance(rom):
     # A v1 library with one published, rated kitchen in physical slot 3.
-    from restaurant_art import layout
     data = bytearray(9 + 8*98)
     data[:2] = bytes([1, 3])
     start = 9+3*98
@@ -424,5 +452,6 @@ if __name__=="__main__":
     test_soup_animation(rom)
     test_grill_animation(rom)
     test_workshop(rom)
+    test_published_selection(rom)
     test_legacy_appearance(rom)
     test_empty_and_capacity(rom)

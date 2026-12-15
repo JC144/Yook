@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from wall_art import FRONT_Y, cabinet_palette_y, fixture_drawings
+from wall_art import fixture_drawings
 
 OVERRIDES = Path("story-editor/fixture-overrides.json")
 VIEWS = ("compact", "full")
@@ -27,19 +27,18 @@ def drawing_limits():
     limits = {}
     for code, stage, compact, full, _ in original_drawings():
         for view, image in zip(VIEWS, (compact, full)):
-            cabinet_start = cabinet_palette_y(code, stage) if view == "compact" else image.height
-            limits[f"{code}.{stage}.{view}"] = (image.height, cabinet_start)
+            limits[f"{code}.{stage}.{view}"] = image.height
     return limits
 
 
 def validate_rows(key, rows):
     if key not in drawing_limits():
         raise ValueError(f"Unknown fixture drawing {key!r}.")
-    height, cabinet_start = drawing_limits()[key]
+    height = drawing_limits()[key]
     if not isinstance(rows, list) or len(rows) != height:
         raise ValueError(f"{key} must have {height} rows.")
     for y, row in enumerate(rows):
-        shades = "0123" if y < cabinet_start else "013"
+        shades = "0123"
         if not isinstance(row, str) or len(row) != 16 or any(c not in shades for c in row):
             raise ValueError(f"{key}, row {y + 1} needs 16 pixels using shades {shades}.")
 

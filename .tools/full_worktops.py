@@ -113,7 +113,7 @@ def soup_pot(tile, stage):
             d.line([(5, 6), (7, 4), (9, 6), (10, 5)], fill=0)
 
 
-def full_worktop(code, stage, source):
+def full_worktop(code, stage, source, compact):
     from draw_art import object_art, trash_opening
     from restaurant_art import food, inlay
 
@@ -137,11 +137,14 @@ def full_worktop(code, stage, source):
         d.line((6, 8, 12 - stage % 2 * 2, 0), fill=0, width=2)
         for i in range(stage):
             d.line((2 + i * 3, 15, 3 + i * 3, 15), fill=0)
+    elif code == "S" and stage < 2:
+        # Align the guide and the plate to the front edge in both views.
+        tile.paste(2, (0, 0, tile.width, tile.height - compact.height))
+        tile.paste(compact, (0, tile.height - compact.height))
     elif code == "S":
         d.ellipse((1, 1, 14, 14), fill=3, outline=0)
         d.ellipse((3, 3, 12, 12), outline=1)
-        if stage:
-            d.arc((3, 3, 12, 12), 10, 170, fill=2, width=2)
+        d.arc((3, 3, 12, 12), 10, 170, fill=2, width=2)
         toppings = {2: "cut_t", 3: "cut_c", 4: "salad", 5: "lettuce", 6: "side"}
         if stage in toppings:
             item = toppings[stage]

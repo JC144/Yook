@@ -13,7 +13,7 @@
   "wallSkins": {"fast_food": "1", "food_truck": "2", "lighthouse": "3", "market": "4"},
   "cabinetPalettes": {"fast_food": 3, "food_truck": 5, "lighthouse": 0, "market": 4},
   "wallVariations": {"porthole": "Porthole", "wheel": "Bus wheel"},
-  "floorVariations": {"repair": "Repaired patch", "scuff": "Scuff marks"},
+  "floorVariations": {"repair": "Repaired patch", "scuff": "Scuff marks", "road": "Road"},
   "recipes": {
     "BURGER": {"label": "Burger", "needs": "KNRTDU"},
     "SIDE_SALAD": {"label": "Lettuce salad", "needs": "LTDAS"},

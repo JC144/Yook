@@ -77,7 +77,7 @@ export async function loadSprites(rules) {
     }
     const themes = Object.keys(rules.themes).sort((a,b) => Number(rules.wallSkins[a])-Number(rules.wallSkins[b]));
     const wallStyles = ["original", ...themes];
-    const {frames, drawers, symbolHeight} = await json("fixture-frames.json");
+    const {frames, drawers, cabinetFrames, symbolHeight} = await json("fixture-frames.json");
     const cache = new Map();
     function cached(key, render) {
         if (!cache.has(key)) cache.set(key, render());
@@ -94,7 +94,8 @@ export async function loadSprites(rules) {
     }
     function station(code, mask, skin, frame = 0) {
         const column = mask & 14;  // A solid neighbor to the south selects full-tile artwork.
-        const row = frames[code][0]+frame;
+        const base = frames[code][0]+frame;
+        const row = cabinetFrames[base]?.[skin] ?? base;
         if (column & 4) return cached([row,column].join("/"), () => crop(worktopSheet,column*16,row*16));
         return cached([row,column,skin].join("/"), () => {
             const out = canvas(16, 16);

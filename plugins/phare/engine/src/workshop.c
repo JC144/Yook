@@ -35,7 +35,7 @@ static const char * const styles[] = {
     TXT_RESTAURANT_FAST_FOOD, TXT_RESTAURANT_TRUCK, TXT_RESTAURANT_LIGHTHOUSE, TXT_RESTAURANT_MARKET
 };
 static const char * const wall_details[] = {TXT_STYLE_PLAIN, TXT_STYLE_PORTHOLE, TXT_STYLE_WHEEL};
-static const char * const floor_details[] = {TXT_STYLE_PLAIN, TXT_STYLE_REPAIR, TXT_STYLE_SCUFF};
+static const char * const floor_details[] = {TXT_STYLE_PLAIN, TXT_STYLE_REPAIR, TXT_STYLE_SCUFF, TXT_STYLE_ROAD};
 static UBYTE style_row, wall_brush, floor_brush, old_detail;
 static const char * const desk_items[] = {
     TXT_EDITOR_PLAN, TXT_MENU_RECIPES, TXT_EDITOR_ORDERS, TXT_EDITOR_TIMING, TXT_EDITOR_NAME,
@@ -300,7 +300,16 @@ void workshop_return(void) BANKED {
         test_time = workshop_elapsed;
         screen = adjust_after_test ? TIMING : PLAN;
         if (adjust_after_test) { desk_item=EDIT_TIME; timing=0; }
-    } else if (workshop_play == DESIGN_SERVICE) screen = LIBRARY;
+    } else if (workshop_play == DESIGN_SERVICE) {
+        screen = LIBRARY;
+        if (campaign_view && service_state == SERVICE_WON) {
+            UBYTE played = index_in_list, total = count();
+            do {
+                if (++index_in_list == total) index_in_list = 0;
+                select_entry();
+            } while (index_in_list != played && design.stars);
+        }
+    }
     workshop_play = BUILTIN_SERVICE;
 }
 void workshop_adjust_after_test(void) BANKED { adjust_after_test = TRUE; }
@@ -556,7 +565,7 @@ UBYTE workshop_tick(void) BANKED {
             scroll_index(&style_row,v,4);
             static UBYTE * const values[] = {&design.cabinet, &design.wall, &design.floor, &wall_brush, &floor_brush};
             if (h) {
-                scroll_index(values[style_row],h,style_row == 1 ? 4 : style_row >= 3 ? 2 : 3);
+                scroll_index(values[style_row],h,style_row == 1 ? 4 : style_row == 3 ? 2 : 3);
                 if (style_row < 3) library_save();
             }
             if (INPUT_A_PRESSED) screen=PALETTE;

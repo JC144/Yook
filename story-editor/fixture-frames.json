@@ -91,5 +91,19 @@
     "food_truck": 78,
     "lighthouse": 79,
     "market": 80
+  },
+  "cabinetFrames": {
+    "34": {
+      "lighthouse": 34,
+      "fast_food": 81,
+      "food_truck": 82,
+      "market": 83
+    },
+    "35": {
+      "lighthouse": 35,
+      "fast_food": 84,
+      "food_truck": 85,
+      "market": 86
+    }
   }
 }

@@ -24,6 +24,7 @@ const same = (a, b) => a === b || (a != null && b != null && a.join("") === b.jo
 const dirtyKeys = () => [...new Set([...Object.keys(saved), ...Object.keys(edits)])].filter(k => !same(saved[k], edits[k]));
 const label = (c, s) => stages[c]?.[s] ?? (s ? "Frame " + (s + 1) : "Idle");
 const finish = () => catalog.cabinets[$("skin").value];
+const surfaceColors = art => art.finishes?.[$("skin").value] ?? art.palette ?? finish();
 
 function showError(message) {
   $("error").textContent = message;
@@ -62,7 +63,7 @@ function draw(canvas, c, s, v, composite = false, sides = 0) {
   const ctx = canvas.getContext("2d");
   for (let y = 0; y < height; y++) {
     const drawer = y >= rows.length;
-    const colors = v === "compact" && (drawer || y >= art.cabinetStart) ? finish() : art.palette;
+    const colors = drawer ? finish() : surfaceColors(art);
     for (let x = 0; x < 16; x++) {
       const edge = composite && ((x === 0 && !(sides & 8)) || (x === 15 && !(sides & 2)));
       const pixel = drawer ? catalog.drawers[y - rows.length][x] : rows[y][x];
@@ -94,7 +95,6 @@ function select(c, s, v) {
   code = c;
   stage = s;
   view = v;
-  if (shade === 2 && view === "compact" && frame().cabinetStart === 0) shade = 0;
   focusPixel = [0, 0];
   hideCursor();
   buildFrames();
@@ -143,19 +143,13 @@ function buildFrames() {
 }
 
 function updateBrush() {
-  const start = view === "compact" ? frame().cabinetStart : rowsFor().length;
-  const mixed = start < rowsFor().length;
+  const colors = surfaceColors(frame());
   for (const [i, button] of [...$("swatches").children].entries()) {
-    const base = (start ? frame().palette : finish())[i];
-    const lower = i === 2 ? "transparent" : "#" + finish()[i];
-    button.firstChild.style.background = mixed && start
-      ? "linear-gradient(150deg, #" + base + " 64%, " + lower + " 65%)" : "#" + base;
-    button.disabled = start === 0 && i === 2;
+    button.firstChild.style.background = "#" + colors[i];
     setPressed(button, i === shade);
   }
-  $("palette-note").textContent = mixed
-    ? (start ? "Rows " + (start + 1) + "–12" : "All rows") + " use cabinet shades 1, 2 and 4."
-    : "Keys 1–4 select a shade.";
+  $("palette-note").textContent = frame().palette
+    ? "Keys 1–4 select a shade." : "Surface colors follow the cabinet style.";
   for (const button of $("brushes").children) setPressed(button, tool === button.dataset.tool);
 }
 
@@ -168,7 +162,7 @@ function refresh() {
   $("frame-count").textContent = (stage + 1) + " / " + item.frames.length;
   $("dimension").textContent = "16 × " + rowsFor().length + " px";
   $("surface").style.setProperty("--row-height", (100 / rowsFor().length) + "%");
-  $("skin").disabled = view === "full";
+  $("skin").disabled = view === "full" && frame().palette !== null;
   $("restore").disabled = same(rowsFor(), frame()[view]);
   $("undo").disabled = !history().undo.length;
   $("redo").disabled = !history().redo.length;
@@ -187,14 +181,10 @@ function refresh() {
   updatePixels();
 }
 
-function canPaint(y) {
-  return view !== "compact" || y < frame().cabinetStart || shade !== 2;
-}
-
 function paint(points) {
   const rows = rowsFor().slice();
   for (const [x, y] of points) {
-    if (canPaint(y)) rows[y] = rows[y].slice(0, x) + shade + rows[y].slice(x + 1);
+    rows[y] = rows[y].slice(0, x) + shade + rows[y].slice(x + 1);
   }
   assign(rows);
   updatePixels();
@@ -203,15 +193,14 @@ function paint(points) {
 function flood(x, y) {
   const rows = rowsFor();
   const target = rows[y][x];
-  if (target === String(shade) || !canPaint(y)) return;
+  if (target === String(shade)) return;
   const todo = [[x, y]], seen = new Set(), area = [];
-  const cabinetRow = py => view === "compact" && py >= frame().cabinetStart;
   while (todo.length) {
     const [px, py] = todo.pop();
     const index = py * 16 + px;
     if (px < 0 || px >= 16 || py < 0 || py >= rows.length || seen.has(index)) continue;
     seen.add(index);
-    if (rows[py][px] !== target || cabinetRow(y) !== cabinetRow(py)) continue;
+    if (rows[py][px] !== target) continue;
     area.push([px, py]);
     todo.push([px - 1, py], [px + 1, py], [px, py - 1], [px, py + 1]);
   }

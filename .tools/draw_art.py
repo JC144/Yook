@@ -6,7 +6,7 @@ import uuid
 
 from PIL import Image, ImageDraw
 from localization import LANGUAGES, TICKET_FONT, load_catalog, write_header
-from wall_art import CABINET_MARKER, CABINET_SLOT, FRONT_Y, cabinet_tile, kitchen_palette
+from wall_art import FRONT_Y, cabinet_tile, kitchen_palette
 
 ROOT = Path(__file__).resolve().parents[1]
 GB = ["#071821", "#306850", "#86c06c", "#e0f8cf"]
@@ -255,7 +255,7 @@ class Canvas:
         w,h=self.im.size
         colors = self.pal
         if name in ("cuisine","fast_food","food_truck","atelier"):
-            colors = colors.point([CABINET_SLOT if i == CABINET_MARKER else kitchen_palette(i) for i in range(256)])
+            colors = colors.point(kitchen_palette)
         write_json(Path(str(path)+".gbsres"),dict(_resourceType="background",id=ident("bg/"+name),
             name=name,symbol="bg_"+name,tileColors=runs(colors.tobytes()),filename=path.name,
             width=w//8,height=h//8,imageWidth=w,imageHeight=h,autoColor=False))
@@ -307,7 +307,7 @@ def kitchen(tr, frames):
     for y,row in enumerate(FLOOR):
         for x,ch in enumerate(row):
             kind = {"#":"wall", "I":"island", ".":"floor", "@":"floor"}.get(ch,ch)
-            pal={"wall":0,"island":2,"floor":1,"T":3,"C":4,"M":5,"D":2,"S":2,"A":6,"B":6,"G":7,"X":0}[kind]
+            pal={"wall":0,"island":2,"floor":1,"T":3,"C":4,"M":5,"D":2,"S":0,"A":6,"B":6,"G":7,"X":0}[kind]
             tile = fixture(kind)
             d = ImageDraw.Draw(tile)
             # Brass-edged portholes face the sea along the south wall.
@@ -353,8 +353,11 @@ def kitchen(tr, frames):
     from restaurant_art import layout
     bake_stations(c, layout("quay"), frames)
     for i,pal in enumerate([0,5,4]):c.paste(tickets[i],48*i,208,pal)
-    digits(c,224 + HUD_TEXT_Y % 8)
-    label(c.im,81,224,"!",3)
+    hud_glyph_y = 224 + HUD_TEXT_Y % 8
+    digits(c,hud_glyph_y)
+    # The ! has ink at x+2. Center it on pixels 137-138 in the gap [132,144).
+    for x in (79,80):
+        label(c.im,x,hud_glyph_y,"!",3)
     recipe_pictures(c, 3, 4, 5, 6)
     check_kitchen_budget(c, "cuisine")
     c.save("cuisine")

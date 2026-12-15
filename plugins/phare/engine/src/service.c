@@ -15,6 +15,7 @@
 #include "workshop.h"
 #include "worktop.h"
 #include "drawer_map.h"
+#include "service_fx.h"
 
 // One service tick per vertical blank. The CGB refresh rate is 59.7275 Hz.
 #define FRAMES(s) ((UINT16)(((s) * 5973UL + 50UL) / 100UL))
@@ -22,6 +23,8 @@
 #define STEP_FRAMES 9
 #define HUD_DIGITS_ROW 28
 #define HUD_ROW 16
+#define HUD_ALERT_COL 17
+#define CLOCK_ALERT_SECONDS 10
 
 enum station { NONE = 0, TOMATO_BIN = 'T', BOARD = 'D', CUCUMBER_BIN = 'C', BOWL_STACK = 'B',
     POT = 'M', COUNTER = 'S', PLATE_STACK = 'A', WINDOW = 'G', BIN = 'X', ISLAND_LEFT = 'I',
@@ -51,8 +54,6 @@ static prep_t cutting, mixing;
 static UBYTE salad_cell, burger_cell, shelves[2], burger_stage, salad_dish;
 static UBYTE first_dish, second_dish;
 
-// The shared service script routes these outcomes to the corresponding scene.
-enum service_state { SERVICE_RUNNING, SERVICE_WON, SERVICE_EXPIRED, SERVICE_ABANDONED };
 UBYTE service_state;
 static UBYTE served, seconds_left, next_ticket, tickets[2];
 static UINT16 second_phase;
@@ -64,7 +65,7 @@ typedef struct {
     INT8 step_x, step_y;
 } chef_t;
 static chef_t chefs[2], *chef;
-static UBYTE alert_frames;
+static UBYTE alert_frames, warning_frames;
 static void stamp_cell(UBYTE sx, UBYTE sy, UBYTE cell) {
     kitchen_blit(sx, sy, (cell % 10)*2, (cell / 10)*2, 2, 2);
 }
@@ -81,6 +82,11 @@ static void clock_digits(UBYTE seconds, UBYTE row, UBYTE x, UBYTE y) {
     digit(minutes, row, x, y);
     digit(seconds / 10, row, x+2, y);
     digit(seconds % 10, row, x+3, y);
+}
+
+static void draw_hud_clock(void) {
+    if (seconds_left <= CLOCK_ALERT_SECONDS) clock_alert(seconds_left);
+    else clock_digits(seconds_left, HUD_DIGITS_ROW, 2, HUD_ROW);
 }
 
 static void draw_item(UBYTE item, UBYTE x, UBYTE y) {
@@ -141,27 +147,48 @@ static void chime(UBYTE pitch, UBYTE octave) {
     NR24_REG = 0x80 | octave;
 }
 
-static void crackle(void) {
+static void noise(UBYTE envelope, UBYTE pitch, UBYTE length) {
+    if (warning_frames) return;
     NR52_REG = 0x80;
     NR50_REG = 0x77;
     NR51_REG |= 0x88;
-    NR42_REG = 0xa2;
-    NR43_REG = 0x37;
-    NR44_REG = 0x80;
+    NR41_REG = length;
+    NR42_REG = envelope;
+    NR43_REG = pitch;
+    NR44_REG = length ? 0xc0 : 0x80;
+}
+
+// Use pulse 1 for delivery notes and pulse 2 for rejected actions.
+static void delivery_note(UBYTE pitch) {
+    NR52_REG = 0x80;
+    NR50_REG = 0x77;
+    NR51_REG |= 0x11;
+    NR10_REG = 0;
+    NR11_REG = 0x80;
+    NR12_REG = 0x92;
+    NR13_REG = pitch;
+    NR14_REG = 0x87;
 }
 
 static void reject(void) {
     chime(0x20, 3);
-    kitchen_blit(10, 28, 12, 17, 1, 1);
+    kitchen_blit(10, HUD_DIGITS_ROW, HUD_ALERT_COL, HUD_ROW, 1, 2);
     alert_frames = 12;
 }
 
 static void advance_cooker(cooker_t *c) {
     if (c->active && c->age < c->rule->burnt) {
         c->age++;
-        if (c->age == c->rule->ready) chime(0xc0, 7);
-        if (c->age == c->rule->warn) crackle();
+        // Upload the fixture before the sprite so the LCD sees a complete
+        // cooking frame even on the first scanlines of a custom kitchen.
         draw_cooker(c);
+        if (c->age == c->rule->ready && c != &cookers[STEAK_GRILL]) {
+            station_ready(c->cell, c->rule->cooked);
+        }
+        if (c->age == c->rule->warn) {
+            noise(0xa2, 0x37, 0);
+            warning_frames = 18;
+        }
     }
 }
 
@@ -221,9 +248,11 @@ static UBYTE cooker_transfer(cooker_t *c) {
         chef->hand = EMPTY;
         c->active = TRUE;
         c->age = 0;
+        if (c == &cookers[STEAK_GRILL]) noise(0x72, 0x15, 16);
     } else if (c->active && chef->hand == c->rule->vessel && c->age >= c->rule->ready && c->age < c->rule->burnt) {
         chef->hand = c->rule->cooked;
         c->active = FALSE;
+        station_clear(c->cell);
     } else if (c->active && !chef->hand && c->age >= c->rule->burnt) {
         c->active = FALSE;
     } else return FALSE;
@@ -245,11 +274,13 @@ static UBYTE counter_transfer(void) {
         chef->hand = EMPTY;
     } else if (!chef->hand && (counter_stage == PLATE_ON_COUNTER || counter_stage == PLATED_SALAD)) {
         chef->hand = counter_stage == PLATED_SALAD ? salad_dish : EMPTY_PLATE;
+        station_clear(salad_cell);
         counter_stage = BARE_COUNTER;
     } else return FALSE;
     UBYTE frame = counter_stage;
     if (salad_dish == SIDE_SALAD && frame >= PLATED_CUCUMBER) frame += 2;
     worktop_fixture(salad_cell, frame);
+    if (counter_stage == PLATED_SALAD) station_ready(salad_cell, salad_dish);
     return TRUE;
 }
 
@@ -262,12 +293,14 @@ static UBYTE burger_transfer(void) {
         burger_stage = burger_stage == OPEN_BUN ? WITH_TOMATO : COMPLETE;
     else if (!chef->hand && (burger_stage == COMPLETE || burger_stage == OPEN_BUN)) {
         chef->hand = burger_stage == COMPLETE ? BURGER : BUN;
+        station_clear(burger_cell);
         burger_stage = NO_BUN;
         worktop_fixture(burger_cell,0);
         return TRUE;
     } else return FALSE;
     chef->hand = EMPTY;
     worktop_fixture(burger_cell,burger_stage);
+    if (burger_stage == COMPLETE) station_ready(burger_cell, BURGER);
     return TRUE;
 }
 
@@ -291,16 +324,22 @@ static UBYTE island_transfer(UBYTE slot) {
 }
 
 static UBYTE deliver(void) {
-    if (!ready_dish(chef->hand)) return FALSE;
-    if (tickets[0] == chef->hand) tickets[0] = tickets[1];
-    else if (tickets[1] != chef->hand) return FALSE;
+    UBYTE dish = chef->hand;
+    if (!ready_dish(dish)) return FALSE;
+    UBYTE slot = tickets[0] == dish ? 0 : 1;
+    if (tickets[slot] != dish) return FALSE;
+    if (!slot) tickets[0] = tickets[1];
     tickets[1] = next_ticket < active_level.count ? active_level.orders[next_ticket++] : EMPTY;
     chef->hand = EMPTY;
     served++;
     digit(served, HUD_DIGITS_ROW, 8, HUD_ROW);
-    draw_tickets();
-    chime(0x90, 7);
+    delivery_note(0x83);
+    // The logical queue advances immediately, including for a second chef
+    // serving in the same tick. Only the paper stub lingers on screen.
+    UBYTE x = slot ? 14 : 7;
+    kitchen_blit(0, 26, x, 14, 6, 2);
     if (served == active_level.count) service_state = SERVICE_WON;
+    else ticket_lift(x * 8, dish);
     return TRUE;
 }
 
@@ -342,7 +381,11 @@ static void chop(UBYTE station, UBYTE pressed) {
     prep_t *p = station == MIXER ? &mixing : &cutting;
     if ((station == BOARD || station == MIXER) && !chef->hand && p->item && p->frames < CHOP_FRAMES) {
         p->frames++;
-        if (p->frames == 20 || p->frames == 40 || p->frames == CHOP_FRAMES) draw_board(p);
+        if (p->frames == 20 || p->frames == 40 || p->frames == CHOP_FRAMES) {
+            draw_board(p);
+            if (station == MIXER) noise(0x61, 0x5b, 46);
+            else noise(0x91, 0x42, 55);
+        }
     } else if (pressed & J_B) reject();
 }
 
@@ -437,11 +480,13 @@ void service_init(void) BANKED {
         chef->cell_y = next / 10;
         place_chef();
     }
+    service_fx_init();
     kitchen_drawer_display(TRUE);
     seconds_left = active_level.seconds;
     kitchen_menu_close();
     service_state = SERVICE_RUNNING;
     served = 0;
+    warning_frames = 0;
     second_phase = 0;
     cutting.item = mixing.item = cutting.frames = mixing.frames = burger_stage = alert_frames = 0;
     counter_stage = BARE_COUNTER;
@@ -449,7 +494,7 @@ void service_init(void) BANKED {
     tickets[0] = active_level.orders[0];
     tickets[1] = active_level.count > 1 ? active_level.orders[1] : EMPTY;
     next_ticket = 2;
-    clock_digits(seconds_left, HUD_DIGITS_ROW, 2, HUD_ROW);
+    draw_hud_clock();
     digit(active_level.count, HUD_DIGITS_ROW, 10, HUD_ROW);
     draw_tickets();
 }
@@ -480,7 +525,13 @@ void service_tick(void) BANKED {
         if (coop_role) coop_leave();
     }
     if (action != CONTINUE_SERVICE) return;
-    if (alert_frames && --alert_frames == 0) kitchen_blit(0, 18, 12, 17, 1, 1);
+    if (warning_frames) warning_frames--;
+    if (service_fx_active && service_fx_tick()) {
+        delivery_note(0xac);
+        draw_tickets();
+    }
+    if (alert_frames && --alert_frames == 0)
+        kitchen_blit(HUD_ALERT_COL, HUD_ROW, HUD_ALERT_COL, HUD_ROW, 1, 2);
     for (UBYTE i = 0; i < APPLIANCES; i++) advance_cooker(&cookers[i]);
     if (coop_role) {
         for (UBYTE i = 0; i < 2 && service_state == SERVICE_RUNNING; i++)
@@ -491,8 +542,11 @@ void service_tick(void) BANKED {
     if (second_phase >= 5973) {
         second_phase -= 5973;
         seconds_left--;
-        clock_digits(seconds_left, HUD_DIGITS_ROW, 2, HUD_ROW);
+        draw_hud_clock();
         if (!seconds_left && service_state == SERVICE_RUNNING) service_state = SERVICE_EXPIRED;
+    } else if (seconds_left <= CLOCK_ALERT_SECONDS && second_phase >= 3000 && second_phase < 3100) {
+        // Hide just the clock face on the 30th tick of each remaining second.
+        clock_hide_face();
     }
     if (service_state == SERVICE_WON) campaign_finish(seconds_left, second_phase);
 }
@@ -502,6 +556,7 @@ void service_result(void) BANKED {
     digit(served, 18, 14, 12);
     digit(active_level.count, 18, 16, 12);
     if (service_state == SERVICE_WON) {
+        delivery_note(0xc1);
         clock_digits(seconds_left, 18, 14, 15);
         for (UBYTE i=0; i<3; i++)
             stamp(i < earned_stars ? 2 : 0,19,6+3*i,8,2,2);

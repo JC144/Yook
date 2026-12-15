@@ -4,7 +4,8 @@ from functools import lru_cache
 
 from draw_art import PALETTES
 from fixture_art import OVERRIDES, original_drawings, pixel_rows, read_overrides, validate_rows
-from wall_art import EAST, WEST, cabinet_base, cabinet_colors, cabinet_palette_y, kitchen_palette
+from wall_art import (BUN_PALETTE, CABINET_MARKER, EAST, WEST, bun_counter_shades,
+                      cabinet_base, cabinet_colors, kitchen_palette)
 
 
 class EditConflict(ValueError):
@@ -19,10 +20,13 @@ def catalog(root):
         if code not in fixtures:
             group = next(group for group, codes in rules["groups"].items() if code in codes)
             fixtures[code] = {"name": rules["tiles"][code], "group": group, "frames": []}
-        fixtures[code]["frames"].append({
+        frame = {
             "compact": pixel_rows(compact), "full": pixel_rows(full),
-            "palette": PALETTES[kitchen_palette(color)][1], "cabinetStart": cabinet_palette_y(code, stage),
-        })
+            "palette": None if color == CABINET_MARKER else PALETTES[kitchen_palette(color)][1],
+        }
+        if code == "S" and stage < 2:
+            frame["finishes"] = {"fast_food": [PALETTES[BUN_PALETTE][1][i] for i in bun_counter_shades(stage)]}
+        fixtures[code]["frames"].append(frame)
     return {"fixtures": fixtures, "drawers": pixel_rows(cabinet_base(EAST | WEST)),
             "cabinets": {theme: cabinet_colors(PALETTES, palette)
                          for theme, palette in rules["cabinetPalettes"].items()}}

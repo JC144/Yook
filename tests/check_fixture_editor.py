@@ -27,6 +27,18 @@ def round_trip(page, url, project):
     assert page.locator(".asset").count() == 21
     expected = {}
 
+    # The cabinet color is editable and visible even without a drawer.
+    page.locator('.asset[data-code="S"]').click()
+    page.locator('[data-view="full"]').click()
+    for stage in (0, 1):
+        page.locator("#frames button").nth(stage).click()
+        assert page.locator("#swatches button").nth(2).is_enabled()
+        for skin, rgb in (("fast_food", [255,232,177]), ("market", [181,204,129])):
+            page.locator("#skin").select_option(skin)
+            color = page.locator("#preview").evaluate(
+                "c => [...c.getContext('2d').getImageData(1, 0, 1, 1).data].slice(0, 3)")
+            assert color == rgb, (stage, skin, color)
+
     def paint(c, stage, view, x, y):
         page.locator(f'.asset[data-code="{c}"]').click()
         page.locator(f'[data-view="{view}"]').click()

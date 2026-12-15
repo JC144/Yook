@@ -5,6 +5,8 @@
 
 // Scene selectors used by the GB Studio kitchen transition.
 enum restaurant_id { PHARE, HALLES, FAST_FOOD, FOOD_TRUCK, CUSTOM_KITCHEN };
+// The shared service script routes these outcomes to the corresponding scene.
+enum service_state { SERVICE_RUNNING, SERVICE_WON, SERVICE_EXPIRED, SERVICE_ABANDONED };
 enum item {
     EMPTY, TOMATO, CUCUMBER, CUT_TOMATO, CUT_CUCUMBER, SOUP, SALAD, EMPTY_PLATE, EMPTY_BOWL,
     BUN, RAW_STEAK, GRILLED_STEAK, LETTUCE, BURGER, SIDE_SALAD,
@@ -17,7 +19,7 @@ typedef struct {
 } service_level_t;
 
 extern service_level_t active_level;
-extern UBYTE restaurant, earned_stars;
+extern UBYTE restaurant, earned_stars, service_state;
 void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED;
 void campaign_design_card(UBYTE index, UBYTE count) BANKED;
 

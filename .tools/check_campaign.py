@@ -110,17 +110,13 @@ def check_locked_restaurants(p):
 
 def kitchen(p, orders):
     p.floor, p.posts, p.position = FLOOR, POSTS, (4,5)
-    if orders == "BVBVB":  # First Fast-food service, with its own floor plan.
+    if "B" in orders or "V" in orders:
         p.floor = read(EDITOR / "story.json")["restaurants"][0]["levels"][0]["layout"]
         p.position = (3,2)
         p.posts = {"steak": ((1,1),"left"), "pot": ((1,2),"left"), "bun": ((1,5),"left"),
                    "burger": ((1,4),"left"), "plates": ((1,3),"left"), "tomato": ((1,1),"up"),
                    "board": ((2,1),"up"), "lettuce": ((3,1),"up"), "counter": ((4,1),"up"),
                    "pass": ((2,4),"right")}
-    elif "B" in orders:
-        p.floor = layout("fast_food")
-        p.posts = dict(POSTS, steak=((1,1),"left"), bun=((1,5),"left"), burger=((1,4),"left"),
-                       lettuce=((6,1),"up"), plates=((7,5),"down"), counter=((8,5),"right"))
     elif "P" in orders:
         p.floor = layout("food_truck")
         p.posts = {"cold":((1,3),"up"), "press":((1,3),"down"), "board":((4,3),"up"),
@@ -186,7 +182,7 @@ def parallel_truck_orders(p):
     assert p.snap((144,128,160,144)) != empty
 
 
-def play(p, orders, duration, remaining=None, expected=None):
+def play(p, orders, duration, remaining=None, expected=None, dismiss="b"):
     # Read the rendered footer and check the two clear tile rows below it.
     dishes = p.text("stats.dishes", n=len(orders))
     left = (20 - len(dishes) - 6) // 2 * 8
@@ -220,8 +216,11 @@ def play(p, orders, duration, remaining=None, expected=None):
     assert p.number(128,RESULT_PLATES_Y) == len(orders)
     if expected is not None:
         medals(p,64,expected)
-    p.tap("b")
-    p.frames(30)
+    if dismiss:
+        p.tap(dismiss)
+    else:
+        p.frames(240)
+    p.frames(36)
 
 
 def preview_recipes(p, orders):
@@ -305,9 +304,14 @@ def campaign(rom):
     p.tap("a")
     arrows(p,False,True)
     medals(p,CARD_STARS_Y,0)
-    play(p,"BVBVB",110,remaining=20,expected=2)
+    play(p,"BVBVB",110,remaining=20,expected=2,dismiss=None)
+    arrows(p,True,True)
+    medals(p,CARD_STARS_Y,0)
+    p.tap("left")
     medals(p,CARD_STARS_Y,2)
-    play(p,"BVBVB",110,remaining=10,expected=1)
+    play(p,"BVBVB",110,remaining=10,expected=1,dismiss="a")
+    arrows(p,True,True)
+    p.tap("left")
     medals(p,CARD_STARS_Y,2)
     p = cold_boot(p,rom)
     reset_dialog(p)
@@ -320,31 +324,29 @@ def campaign(rom):
     check_locked_restaurants(p)
     p.tap("a")
     medals(p,CARD_STARS_Y,2)
-    play(p,"BVBVB",110,expected=3)
-    medals(p,CARD_STARS_Y,3)
     p.tap("right")
     arrows(p,True,True)
     play(p,"VBBVVB",125,remaining=10,expected=1)
+    arrows(p,True,False)
+    p.tap("left")
     medals(p,CARD_STARS_Y,1)
     p.tap("b")
     check_locked_restaurants(p)
     p.tap("a")
-    p.tap("right")
-    p.tap("right")
+    play(p,"BVBVB",110,expected=3)  # Skip level 2, already completed with one star.
     arrows(p,True,False)
+    medals(p,CARD_STARS_Y,0)
     play(p,"BBVBVVBB",145,remaining=10,expected=1)
     for service, remaining, stars in [
             ([("PWPWP",75),("WPWWPW",85),("PWWPPWPW",100)], None, 3),
             ([("SLSLLS",120),("LLSLS",95),("SSLSLLS",125)], 8, 1),
             ([("LLSLSL",100),("SLLLSLS",110),("SSLLSLSL",135)], 8, 1)]:
-        p.tap("b")
-        p.tap("right")
-        p.tap("a")
         for i,(orders,duration) in enumerate(service):
-            if i: p.tap("right")
+            arrows(p,i>0,i<2)
             medals(p,CARD_STARS_Y,0)
             play(p,orders,duration,remaining=remaining,expected=stars)
-            medals(p,CARD_STARS_Y,stars)
+    arrows(p,True,False)
+    medals(p,CARD_STARS_Y,1)
     p = cold_boot(p,rom)
     check_saved_levels(p, [(3,1,1),(3,3,3),(1,1,1),(1,1,1)])
     reset_dialog(p)
@@ -359,12 +361,19 @@ def campaign(rom):
         if i:
             p.tap("right")
         medals(p,CARD_STARS_Y,0)
+    play(p,"BBVBVVBB",145)  # Earlier unfinished levels still lock the Food Truck.
+    arrows(p,False,True)
+    medals(p,CARD_STARS_Y,0)
+    first = p.gb.screen.image.tobytes()
+    p.tap("a")
+    p.frames(110*60+360)
+    assert p.gb.screen.image.tobytes() == first, "A timeout should keep the attempted level"
     p.gb.stop(False)
     p = Pad(rom,save=BytesIO(COMPLETE_SAVE.read_bytes()))
     main_menu(p)
     check_saved_levels(p, [(3,3,3)]*4)
     p.gb.stop(False)
-    print("Twelve levels played in order. Unlocks, ratings, restart, erase and the 36-star test save verified.")
+    print("Twelve levels, automatic selection, unlocks, ratings, timeout, erase and the 36-star test save verified.")
 
 
 if __name__ == "__main__":

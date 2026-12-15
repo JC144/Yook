@@ -103,6 +103,7 @@
   "style.wheel": {"fr": "ROUE", "en": "WHEEL"},
   "style.repair": {"fr": "RÉPARATION", "en": "REPAIR"},
   "style.scuff": {"fr": "RAYURES", "en": "SCUFF MARKS"},
+  "style.road": {"fr": "ROUTE", "en": "ROAD"},
   "style.cabinet": {"fr": "MEUBLE", "en": "CABINET"},
   "style.wall_detail": {"fr": "MOTIF MUR", "en": "WALL DETAIL"},
   "style.floor_detail": {"fr": "MOTIF SOL", "en": "FLOOR DETAIL"},

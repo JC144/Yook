@@ -36,6 +36,8 @@ def level(mask):
             rows[y][x] = tile
     rows[1][9] = "#"
     rows[2][9] = "S"
+    if mask & 4:
+        rows[3][9] = "#"
     rows[5][2] = "G"
     rows[6][1:4] = "P@H"
     rows[6][7] = "D"
@@ -45,7 +47,7 @@ def level(mask):
         rows[6][6] = "#"
     return {"slot": mask, "seconds": 120, "threeStars": 60, "twoStars": 90,
             "cabinetSkin": SKINS[1+mask%4], "floorSkin": "lighthouse",
-            "floorVariations": {"69": "repair"}, "wallVariations": {"19":"porthole"},
+            "floorVariations": {"65":"road", "69":"repair"}, "wallVariations": {"19":"porthole"},
             "orders": ["HOT_PANINI"], "layout": ["".join(row) for row in rows],
             "wallSkin": "food_truck", "wallSkins": overrides}
 
@@ -84,10 +86,34 @@ def check_art(sheet):
             x, y = mask*16, (board+stage)*16
             assert sheet.getpixel((x+12,y+6)) == sheet.getpixel((x+12,y+8)) == wood
     salad = frames["frames"]["S"][0]
-    for frame in (salad, salad + 1):
-        for mask in (0, 2, 8, 10):
-            x, y = mask*16, frame*16
-            assert sheet.getpixel((x+1,y)) == sheet.getpixel((x+1,y+11))
+    bun_y = frames["frames"]["N"][0]*16
+    bun_surface = sheet.getpixel((65, bun_y))
+    for skin, drawer in frames["drawers"].items():
+        ink, shadow, finish, paper = [sheet.getpixel((x, drawer*16+y))
+                                     for x,y in ((0,0), (1,0), (1,1), (7,1))]
+        guide = paper
+        if skin == "fast_food":
+            ink, shadow, guide, paper = [tuple(bytes.fromhex(c)) for c in PALETTES[5][1]]
+            assert finish != bun_surface == paper
+            finish = bun_surface
+        for stage in (0, 1):
+            y = frames["cabinetFrames"][str(salad+stage)][skin]*16
+            for mask in (0, 2, 8, 10):
+                # The same surface extends all the way to the back edge.
+                x = mask*16
+                compact = sheet.crop((x, y, x+16, y+12))
+                overhead = sheet.crop((x+64, y+4, x+80, y+16))
+                assert compact.tobytes() == overhead.tobytes(), (skin, stage, mask)
+                assert sheet.crop((x+65,y,x+79,y+4)).getcolors() == [(56, finish)]
+                assert compact.getpixel((1,0)) == compact.getpixel((1,11)) == finish
+                if stage == 0:
+                    surface = compact.crop((1,0,15,12))
+                    assert {color for _, color in surface.getcolors()} == {finish, guide}
+                    assert [compact.getpixel((i,5)) for i in range(1,15)].count(guide) == 2
+                    assert compact.getpixel((7,1)) == compact.getpixel((7,10)) == guide
+                else:
+                    assert compact.getpixel((7,1)) == compact.getpixel((7,10)) == ink
+                    assert compact.getpixel((7,5)) == paper and compact.getpixel((7,8)) == shadow
     pot, count = frames["frames"]["M"]
     for frame in range(pot, pot + count):
         tile = sheet.crop((0, frame*16, 16, frame*16 + 12))
@@ -149,7 +175,8 @@ def check_cabinets(pad, sheet, rows, skin):
                 continue
             mask = neighbor_mask(rows, x, y)
             left = mask * 16
-            top = frames["frames"][code][0] * 16
+            base = frames["frames"][code][0]
+            top = frames["cabinetFrames"].get(str(base), {}).get(skin, base) * 16
             expected = sheet.crop((left, top, left+16, top+16))
             if not mask & 4:
                 drawer = frames["drawers"][skin] * 16
@@ -205,6 +232,9 @@ def check(rom, sheet, worktops, burger):
             for py in range(16):
                 for px in range(16):
                     assert frame.getpixel((144+px,16+py)) == colors[2][wall.getpixel((px,py))]
+            # A road tile and an isolated metal wall must not share a cache slot.
+            road = sheet.crop((0,29*16,16,30*16)).point(lambda c: c & 248)
+            assert frame.crop((80,96,96,112)).tobytes() == road.tobytes(), ("road", mask)
             for theme_row, x in ((17,0), (21,144)):
                 expected = sheet.crop((0,theme_row*16,16,(theme_row+1)*16))
                 actual = frame.crop((x,96,x+16,112))
