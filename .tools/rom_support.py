@@ -19,6 +19,8 @@ CATALOG = load_catalog()
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPLETE_SAVE = ROOT/"tests/saves/Yook.sav"
+# The original v1 battery packed three three-star ratings into each restaurant byte.
+LEGACY_SAVE = b"YOK1" + b"\x3f" * 4 + bytes(32768 - 8)
 DELTAS = {"up": (0,-1), "down": (0,1), "left": (-1,0), "right": (1,0)}
 POSTS = {"tomato": ((2,1),"up"), "board": ((4,1),"up"), "cucumber": ((6,1),"up"),
          "pot": ((1,2),"left"), "bowls": ((1,1),"left"), "counter": ((1,4),"left"),
@@ -362,6 +364,13 @@ def kitchen(p, orders):
                    "burger": ((1,4),"left"), "plates": ((1,3),"left"), "tomato": ((1,1),"up"),
                    "board": ((2,1),"up"), "lettuce": ((3,1),"up"), "counter": ((4,1),"up"),
                    "pass": ((2,4),"right")}
+    elif "S" in orders and "P" in orders:
+        p.floor = expanded_levels(read(EDITOR / "story.json")["restaurants"][3])[0]["layout"]
+        p.position = (4,3)
+        p.posts = {"pot": ((4,2),"left"), "bowls": ((2,1),"down"), "counter": ((5,2),"right"),
+                   "plates": ((7,1),"down"), "tomato": ((2,5),"up"), "cucumber": ((7,5),"up"),
+                   "board": ((4,5),"down"), "cold": ((7,5),"down"), "press": ((8,5),"down"),
+                   "pass": ((4,1),"up")}
     elif "P" in orders:
         p.floor = layout("food_truck")
         p.posts = {"cold":((1,3),"up"), "press":((1,3),"down"), "board":((4,3),"up"),
@@ -442,8 +451,17 @@ def play(p, orders, duration, remaining=None, expected=None, dismiss="b"):
     p.frames(55)
     kitchen(p, orders)
     assert p.clock() == duration and p.number(80,HUD_TEXT_Y) == len(orders)
+    soup_cooking = False
     for i, order in enumerate(orders):
-        if orders.startswith("PW") and i < 2:
+        if soup_cooking:
+            p.collect_soup()
+            soup_cooking = False
+        elif "P" in orders and orders[i:i+2] in ("SP", "SL"):
+            # At Market Hall, serve the second ticket while the soup simmers.
+            p.start_soup()
+            prepare_order(p, orders[i+1])
+            soup_cooking = True
+        elif orders.startswith("PW") and i < 2:
             if i == 0: parallel_truck_orders(p)
             else: p.take("iron")
         else:

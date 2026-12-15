@@ -32,10 +32,11 @@
     },
     {
       "theme": "market",
+      "layout": ["####G#####", "#........#", "#.BM..SA.#", "#.#I@.J#.#", "#.T#..#C.#", "#........#", "#X##D##PH#"],
       "levels": [
-        {"slot": 4, "seconds": 100, "threeStars": 60, "twoStars": 80, "orders": ["SALAD", "SALAD", "SOUP", "SALAD", "SOUP", "SALAD"]},
-        {"slot": 5, "seconds": 110, "threeStars": 75, "twoStars": 95, "orders": ["SOUP", "SALAD", "SALAD", "SALAD", "SOUP", "SALAD", "SOUP"]},
-        {"slot": 6, "seconds": 135, "threeStars": 95, "twoStars": 115, "orders": ["SOUP", "SOUP", "SALAD", "SALAD", "SOUP", "SALAD", "SOUP", "SALAD"]}
+        {"slot": 4, "seconds": 100, "threeStars": 60, "twoStars": 80, "orders": ["SALAD", "HOT_PANINI", "SOUP", "SALAD", "HOT_PANINI", "SOUP"]},
+        {"slot": 5, "seconds": 110, "threeStars": 70, "twoStars": 90, "orders": ["SOUP", "HOT_PANINI", "SALAD", "SALAD", "SOUP", "HOT_PANINI", "SALAD"]},
+        {"slot": 6, "seconds": 130, "threeStars": 80, "twoStars": 105, "orders": ["SOUP", "SOUP", "SALAD", "HOT_PANINI", "SALAD", "SOUP", "HOT_PANINI", "SALAD"]}
       ]
     }
   ]

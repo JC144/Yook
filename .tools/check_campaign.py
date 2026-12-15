@@ -4,8 +4,11 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageChops
-from rom_support import (CARD_STARS_Y, COMPLETE_SAVE, Editor, Pad, arrows, battery_after, main_menu, medals,
-                         play, transition_frames)
+from rom_support import (CARD_STARS_Y, COMPLETE_SAVE, LEGACY_SAVE, Editor, Pad, arrows, battery_after,
+                         main_menu, medals, play, transition_frames)
+
+# Only the three Market Hall challenges differ from the original campaign.
+LEGACY_STARS = [(3,3,3)] * 3 + [(0,0,0)]
 
 
 def foreground(frame):
@@ -127,7 +130,7 @@ def check_saved_levels(p, expected):
 def check_medal_migration(rom):
     # A v2 save with one missing award. Earning it migrates the previously
     # untagged slots without touching the old music preference or workshop.
-    save = bytearray(COMPLETE_SAVE.read_bytes())
+    save = bytearray(LEGACY_SAVE)
     save[:4] = b"YOK2"
     save[6] &= 0xfc
     save[20:22] = b"UM"
@@ -154,7 +157,7 @@ def check_medal_migration(rom):
             if replaced:
                 check_saved_levels(p, [(0,3,3)])
             else:
-                check_saved_levels(p, [(3,3,3)]*4)
+                check_saved_levels(p, LEGACY_STARS)
         finally:
             p.gb.stop(False)
     print("v2 migration, music preference and per-level record isolation verified.")
@@ -272,15 +275,15 @@ def campaign(rom):
     for service, remaining, stars in [
             ([("PWPWP",75),("WPWWPW",85),("PWWPPWPW",100)], None, 3),
             ([("SLSLLS",120),("LLSLS",95),("SSLSLLS",125)], 8, 1),
-            ([("LLSLSL",100),("SLLLSLS",110),("SSLLSLSL",135)], 8, 1)]:
+            ([("LPSLPS",100),("SPLLSPL",110),("SSLPLSPL",130)], None, 3)]:
         for i,(orders,duration) in enumerate(service):
             arrows(p,i>0,i<2)
             medals(p,CARD_STARS_Y,0)
             play(p,orders,duration,remaining=remaining,expected=stars)
     arrows(p,True,False)
-    medals(p,CARD_STARS_Y,1)
+    medals(p,CARD_STARS_Y,3)
     p = cold_boot(p,rom)
-    check_saved_levels(p, [(3,1,1),(3,3,3),(1,1,1),(1,1,1)])
+    check_saved_levels(p, [(3,1,1),(3,3,3),(1,1,1),(3,3,3)])
     reset_dialog(p)
     p.tap("right")
     arrows(p,True,False)
@@ -313,11 +316,9 @@ if __name__ == "__main__":
     parser.add_argument("rom", type=Path)
     rom = parser.parse_args().rom
     navigation(rom)
-    legacy = bytearray(COMPLETE_SAVE.read_bytes())
-    legacy[:4] = b"YOK1"
-    pad = Pad(rom, save=BytesIO(legacy))
+    pad = Pad(rom, save=BytesIO(LEGACY_SAVE))
     main_menu(pad)
-    check_saved_levels(pad, [(3,3,3)]*4)
+    check_saved_levels(pad, LEGACY_STARS)
     pad.gb.stop(False)
     check_medal_migration(rom)
     campaign(rom)

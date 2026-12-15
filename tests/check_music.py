@@ -7,7 +7,7 @@ import tempfile
 import tracemalloc
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".tools"))
-from rom_support import COMPLETE_SAVE, Editor, Pad
+from rom_support import LEGACY_SAVE, Editor, Pad
 
 
 def recording(rom):
@@ -138,7 +138,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
     rom = parser.parse_args().rom
-    original = COMPLETE_SAVE.read_bytes()
+    original = LEGACY_SAVE
     muted = switch_music(rom, original, True)
     service_cues(rom, muted, False)
     restored = switch_music(rom, muted, False)
