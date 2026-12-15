@@ -21,10 +21,10 @@ UBYTE overlay_cut_scanline = LYC_SYNC_VALUE;
 static volatile UBYTE drawers_enabled;
 static UBYTE next_drawer_line, next_window_line;
 
-void kitchen_drawer_display(UBYTE enabled) BANKED {
+void kitchen_drawer_display(UBYTE mode) BANKED {
     CRITICAL {
-        if (drawers_enabled != enabled) {
-            drawers_enabled = enabled;
+        if (drawers_enabled != mode) {
+            drawers_enabled = mode;
             SCY_REG = draw_scroll_y;
             LYC_REG = LYC_SYNC_VALUE;
         }
@@ -49,9 +49,11 @@ void simple_LCD_isr(void) NONBANKED {
         while (STAT_REG & STATF_BUSY) ;
         if (line & 4u) {
             SCY_REG = 0;
-            next_drawer_line = line == KITCHEN_TILE_ROWS * 8u - 1u ? LYC_SYNC_VALUE : line + 12u;
+            if (line == KITCHEN_TILE_ROWS * 8u - 1u)
+                next_drawer_line = drawers_enabled == DRAWERS_PLAN ? PREVIEW_SPLIT : LYC_SYNC_VALUE;
+            else next_drawer_line = line == PREVIEW_SPLIT + 4u ? LYC_SYNC_VALUE : line + 12u;
         } else {
-            SCY_REG = DRAWER_MAP_OFFSET * 8u;
+            SCY_REG = line == PREVIEW_SPLIT ? PREVIEW_DRAWER_OFFSET * 8u : DRAWER_MAP_OFFSET * 8u;
             next_drawer_line = line + 4u;
         }
         if (line != next_window_line) {

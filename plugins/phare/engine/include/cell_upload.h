@@ -20,10 +20,11 @@ static void upload_cell(UBYTE x, UBYTE y, const UBYTE pixels[][16], const UWORD 
     VBK_REG = 1;
     set_bkg_tiles(x,y,2,2,attrs);
     for (UBYTE q = 2; q != 4; q++) attrs[q] = (attrs[q] & 8u) | drawer_palette;
-    set_bkg_tiles(x,y+1+DRAWER_MAP_OFFSET,2,1,attrs+2);
+    UBYTE drawer_row = y == PREVIEW_Y ? PREVIEW_DRAWER_ROW : y+1+DRAWER_MAP_OFFSET;
+    set_bkg_tiles(x,drawer_row,2,1,attrs+2);
     VBK_REG = 0;
     set_bkg_tiles(x,y,2,2,ids);
-    set_bkg_tiles(x,y+1+DRAWER_MAP_OFFSET,2,1,ids+2);
+    set_bkg_tiles(x,drawer_row,2,1,ids+2);
 }
 
 #endif

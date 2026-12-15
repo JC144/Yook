@@ -182,26 +182,6 @@ void title_tick(void) BANKED {
     if (INPUT_START_PRESSED) menu_destination = ACCEPT;
 }
 
-static void text_at(UBYTE x, UBYTE y, const char *s) {
-    UBYTE tiles[20], attrs[20], n = 0;
-    while (*s && x+n < 20) {
-        UBYTE tile = menu_glyph(*s++);
-        tiles[n] = menu_glyphs[tile];
-        attrs[n++] = menu_glyph_attrs[tile];
-    }
-    if (!n) return;
-    set_bkg_tiles(x,y,n,1,tiles);
-    VBK_REG = 1;
-    set_bkg_tiles(x,y,n,1,attrs);
-    VBK_REG = 0;
-}
-
-static void center(UBYTE row, const char *s) {
-    UBYTE n = 0;
-    while (s[n]) n++;
-    text_at((20-n)/2,row,s);
-}
-
 // Keep a two-tile margin even for 12-letter names.
 static void large_title(const char *title) {
     static UBYTE ink[20*8]; // Eight bytes per tile column, seven rows of letter shapes.
@@ -237,9 +217,8 @@ static void large_title(const char *title) {
         x += 10+gap;
     }
     // Bank 1's text buffer is separate from the bank 0 recipe-book overlay.
-    UBYTE map[40], pixels[32] = {0};
+    UBYTE pixels[32] = {0};
     const UBYTE blank_tile = TEXT_BUFFER_START_BANK1+40u;
-    for (UBYTE i=0; i<sizeof(map); i++) map[i]=blank_tile;
     VBK_REG = 1;
     set_bkg_data(blank_tile,1,pixels);
     for (UBYTE col=first; col<end; col++) {
@@ -250,12 +229,17 @@ static void large_title(const char *title) {
         }
         UBYTE tile = TEXT_BUFFER_START_BANK1+2*col;
         set_bkg_data(tile,2,pixels);
-        map[col]=tile;
-        map[20+col]=tile+1;
+    }
+    // Reuse the finished glyph buffer for the map. Editor cards are nested
+    // more deeply than the main menu and have little stack space left.
+    memset(ink,blank_tile,40);
+    for (UBYTE col=first; col<end; col++) {
+        ink[col]=TEXT_BUFFER_START_BANK1+2*col;
+        ink[20+col]=ink[col]+1;
     }
     fill_bkg_rect(0,CARD_LABEL,20,2,8);
     VBK_REG = 0;
-    set_bkg_tiles(0,CARD_LABEL,20,2,map);
+    set_bkg_tiles(0,CARD_LABEL,20,2,ink);
 }
 
 static void level_details(UBYTE medals) {
@@ -278,10 +262,9 @@ static void card_face(UBYTE icon, const char *title, UBYTE index, UBYTE count) {
     card_vignette(icon,index,count);
 }
 
-void campaign_design_card(UBYTE index, UBYTE count) BANKED {
-    center(CARD_HEADER,TXT_RESTAURANT_MINE);
-    card_face(CLOCHE,design.name,index,count);
-    level_details(design.stars);
+void campaign_design_card(UBYTE icon, UBYTE index, UBYTE count, UBYTE details) BANKED {
+    card_face(icon,icon == BOOK ? TXT_EDITOR_CREATE : design.name,index,count);
+    if (details) level_details(design.stars);
 }
 
 static void draw_menu(void) {
@@ -432,7 +415,8 @@ void menu_tick(void) BANKED {
     if (page == WORKSHOP) {
         UBYTE action = workshop_tick();
         if (action == LAUNCH_DESIGN) menu_destination = ACCEPT;
-        if (action == CLOSE_WORKSHOP) {
+        else if (action == REDRAW_WORKSHOP) redraw_card(previous_page);
+        else if (action == CLOSE_WORKSHOP) {
             page = main_choices[main_item].page == WORKSHOP ? MAIN_MENU : RESTAURANT;
             redraw_card(previous_page);
         }

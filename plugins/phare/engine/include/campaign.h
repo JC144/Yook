@@ -21,6 +21,6 @@ typedef struct {
 extern service_level_t active_level;
 extern UBYTE restaurant, earned_stars, service_state;
 void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED;
-void campaign_design_card(UBYTE index, UBYTE count) BANKED;
+void campaign_design_card(UBYTE icon, UBYTE index, UBYTE count, UBYTE details) BANKED;
 
 #endif

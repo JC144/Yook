@@ -507,7 +507,7 @@ void service_init(void) BANKED {
         place_chef();
     }
     service_fx_init();
-    kitchen_drawer_display(TRUE);
+    kitchen_drawer_display(DRAWERS_KITCHEN);
     seconds_left = active_level.seconds;
     delivery_frames = reject_frames = 0;
     hUGE_mute_mask = MUSIC_CH_4;
@@ -603,6 +603,5 @@ void service_result(void) BANKED {
         if (service_state == SERVICE_EXPIRED) workshop_elapsed = active_level.seconds;
         stamp(0,21,0,15,20,1);
         clock_digits(workshop_elapsed,18,14,15);
-        stamp(0,22,0,17,20,1);
     }
 }

@@ -15,7 +15,7 @@ void terrain_cache_init(UBYTE service) BANKED {
     cache_used = 0;
 }
 
-static void cached_terrain(UBYTE cell, UBYTE group, const UWORD *parts, UBYTE palette) {
+static void cached_terrain(UBYTE x, UBYTE y, UBYTE group, const UWORD *parts, UBYTE palette) {
     UBYTE ids[4], tile = 192 + 4*group;
     UWORD bit = 1u << group;
     VBK_REG = 1;
@@ -24,7 +24,6 @@ static void cached_terrain(UBYTE cell, UBYTE group, const UWORD *parts, UBYTE pa
         if (!(cache_used & bit)) set_bkg_data(tile+q,1,terrain_pixels[parts[q]]);
     }
     cache_used |= bit;
-    UBYTE x = cell%10*2, y = cell/10*2;
     fill_bkg_rect(x,y,2,2,8|palette);
     fill_bkg_rect(x,y+1+DRAWER_MAP_OFFSET,2,1,8|palette);
     VBK_REG = 0;
@@ -56,8 +55,7 @@ UBYTE draw_floor_run(UBYTE cell) BANKED {
     return last;
 }
 
-void draw_terrain(UBYTE cell, UBYTE style, UBYTE floor) BANKED {
-    UBYTE detail = terrain_detail(cell);
+static void paint_terrain(UBYTE x, UBYTE y, UBYTE style, UBYTE floor, UBYTE detail, UBYTE mask) {
     const UWORD *parts;
     UBYTE row, group = 255;
     if (floor) {
@@ -67,7 +65,6 @@ void draw_terrain(UBYTE cell, UBYTE style, UBYTE floor) BANKED {
         group = detail;
     } else {
         row = detail*WALL_STYLES + style;
-        UBYTE mask = kitchen_neighbors(cell);
         parts = wall_parts[row] + 4*mask;
         // Groups 0..3 hold floor finishes. Cache connected walls in 4..15.
         if (!detail && mask && mask < 13) {
@@ -76,8 +73,19 @@ void draw_terrain(UBYTE cell, UBYTE style, UBYTE floor) BANKED {
         }
     }
     if (cache_enabled && group < 16) {
-        cached_terrain(cell,group,parts,terrain_palette[row]);
+        cached_terrain(x,y,group,parts,terrain_palette[row]);
         return;
     }
-    upload_cell(cell%10*2,cell/10*2,terrain_pixels,parts,terrain_palette[row],terrain_palette[row]);
+    upload_cell(x,y,terrain_pixels,parts,terrain_palette[row],terrain_palette[row]);
+}
+
+void draw_terrain(UBYTE cell, UBYTE style, UBYTE floor) BANKED {
+    paint_terrain(cell%10*2,cell/10*2,style,floor,terrain_detail(cell),floor ? 0 : kitchen_neighbors(cell));
+}
+
+void plan_preview(UBYTE x, char code, UBYTE detail, UBYTE mask) BANKED {
+    if (code == '#') paint_terrain(x,PREVIEW_Y,design.wall,WALL_TERRAIN,detail,mask);
+    else if (code == '.' || code == '@')
+        paint_terrain(x,PREVIEW_Y,design.floor,code == '@' ? START_MARKER : FLOOR_TERRAIN,detail,0);
+    else upload_worktop(code,0,mask,x,PREVIEW_Y);
 }

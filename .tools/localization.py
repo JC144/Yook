@@ -16,7 +16,7 @@ TICKET_FONT = {
 }
 FIELDS = {
     "level.title": {"n"}, "stats.dish": {"n"}, "stats.dishes": {"n"},
-    "editor.default_name": {"n"}, "editor.stars": {"n"}, "editor.slots": {"n"},
+    "editor.default_name": {"n"}, "editor.slots": {"n"},
     "editor.position": {"n", "total"},
 }
 

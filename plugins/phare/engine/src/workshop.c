@@ -15,14 +15,7 @@ enum screen {
     ORDERS, PICK_DISH, TIMING, NAME, SORT, DELETE_CHECK, PROBLEM, APPEARANCE
 };
 enum desk_item { EDIT_PLAN, EDIT_RECIPES, EDIT_ORDERS, EDIT_TIME, EDIT_NAME, TEST, PUBLISH };
-static const char tools[] = TOOL_CODES;
-static const char * const tool_names[] = {
-    TXT_TOOL_FLOOR, TXT_TOOL_WALL, TXT_TOOL_CHEF, TXT_TOOL_PASS, TXT_TOOL_BIN,
-    TXT_TOOL_SHELF_ONE, TXT_TOOL_SHELF_TWO, TXT_TOOL_TOMATOES, TXT_TOOL_BOARD, TXT_TOOL_POT,
-    TXT_TOOL_CUCUMBERS, TXT_TOOL_BOWLS, TXT_TOOL_SALAD, TXT_TOOL_PLATES, TXT_TOOL_STEAKS,
-    TXT_TOOL_BUNS, TXT_TOOL_LETTUCE, TXT_TOOL_BURGER, TXT_TOOL_GRILL, TXT_TOOL_PANINIS,
-    TXT_TOOL_MIX, TXT_TOOL_PRESS, TXT_TOOL_MIXING_BOWL, TXT_TOOL_IRON
-};
+#include "plan_labels.h"
 static const char * const dish_names[] = {
     TXT_TICKET_SOUP, TXT_RECIPE_GARDEN_NAME_UPPER, TXT_RECIPE_BURGER_NAME_UPPER,
     TXT_RECIPE_SIDE_NAME_UPPER, TXT_RECIPE_PANINI_NAME_UPPER, TXT_RECIPE_WAFFLE_NAME_UPPER
@@ -56,36 +49,17 @@ static char old_tile, moved_tile, typed[NAME_LENGTH+1];
 static const char *notice;
 static UBYTE test_time, adjust_after_test;
 
-// Menu glyphs may be flipped or placed in the second CGB VRAM bank.
-static void line(UBYTE x, UBYTE y, const char *s) {
-    UBYTE tiles[20], attrs[20], n = 0;
-    while (*s && x+n<20) {
-        UBYTE i = menu_glyph(*s++);
-        tiles[n] = screen == PLAN ? PLAN_FONT_START+i : menu_glyphs[i];
-        attrs[n++] = menu_glyph_attrs[i] | (screen == PLAN ? 8 : 0);
-    }
-    if (n) {
-        set_bkg_tiles(x,y,n,1,tiles);
-        VBK_REG = 1;
-        set_bkg_tiles(x,y,n,1,attrs);
-        VBK_REG = 0;
-    }
-}
-
-static void middle(UBYTE y, const char *s) {
-    line((20-(UBYTE)strlen(s))/2,y,s);
-}
 static void arrow(UBYTE x, UBYTE y) { stamp(9,22,x,y,1,1); }
 static void choice(UBYTE y, const char *label, UBYTE selected) {
-    line(2,y,label);
-    if (selected) arrow(0,y);
+    menu_line(2,y,label,selected ? PAPRIKA_INK : PAPER_INK);
+    if (selected) arrow(1,y);
 }
 static void duration(UBYTE x, UBYTE y, UBYTE value) {
     char t[] = "0:00";
     t[0] += value / 60;
     t[2] += value % 60 / 10;
     t[3] += value % 10;
-    line(x,y,t);
+    menu_line(x,y,t,PAPER_INK);
 }
 static UBYTE tool_index(char code) {
     UBYTE i=0;
@@ -103,188 +77,202 @@ static void select_entry(void) {
     }
 }
 
-static void library_card(void) {
-    UBYTE used = library_count(FALSE);
+static void counter(UBYTE row, const char *pattern, UBYTE n, UBYTE total) {
     char text[21];
-    menu_format(text, TXT_EDITOR_SLOTS, used, 0);
-    middle(CARD_HEADER,TXT_MENU_EDITOR);
-    middle(CARD_HEADER+1,text);
-    UBYTE is_new = new_entry();
-    card_vignette(is_new ? BOOK : design.published ? STOVE : KITCHEN_PLAN,
-                  index_in_list,used+(used<WORKSHOP_SLOTS));
-    if (is_new) {
-        middle(CARD_LABEL,TXT_EDITOR_NEW);
-        middle(CARD_FOOTER,TXT_HINT_CREATE);
-    } else {
-        middle(CARD_LABEL,design.name);
-        middle(CARD_LABEL+1,design.published ? TXT_EDITOR_PUBLISHED : TXT_EDITOR_DRAFT);
-        menu_format(text, TXT_EDITOR_STARS, design.stars, 0);
-        middle(CARD_STARS,text);
-        menu_format(text, design.level.count == 1 ? TXT_STATS_DISH : TXT_STATS_DISHES, design.level.count, 0);
-        line(3,CARD_CAPTION,text);
-        duration(13,CARD_CAPTION,design.level.seconds);
-        middle(CARD_FOOTER,TXT_HINT_OPEN);
+    menu_format(text,pattern,n,total);
+    center(row,text);
+}
+
+static void library_card(void) {
+    UBYTE used = count();
+    if (campaign_view) {
+        center(CARD_HEADER,TXT_RESTAURANT_MINE);
+        campaign_design_card(CLOCHE,index_in_list,used,TRUE);
+        return;
     }
+    UBYTE is_new = new_entry();
+    center(CARD_HEADER,TXT_MENU_EDITOR);
+    campaign_design_card(is_new ? BOOK : design.published ? STOVE : KITCHEN_PLAN,
+                         index_in_list,used+(used<WORKSHOP_SLOTS),!is_new);
+    if (is_new) center(CARD_CAPTION,TXT_EDITOR_NEW);
+    else center(CARD_HEADER+1,design.published ? TXT_EDITOR_PUBLISHED : TXT_EDITOR_DRAFT);
+    if (is_new || used == WORKSHOP_SLOTS)
+        counter(is_new ? CARD_FOOTER : CARD_HEADER+2,TXT_EDITOR_SLOTS,used,0);
 }
 
 static void cursor_mark(void) {
     kitchen_blit(9,22,(cursor%10)*2,(cursor/10)*2+1,1,1);
 }
-static void plan_bar(void) {
-    UBYTE space = menu_glyph(' ');
-    fill_bkg_rect(0,14,20,4,PLAN_FONT_START+space);
-    VBK_REG = 1;
-    fill_bkg_rect(0,14,20,4,menu_glyph_attrs[space] | 8);
-    VBK_REG = 0;
-    line(0,14,tool_names[tool]);
-    line(0,15,TXT_EDITOR_HERE);
-    line(4,15,tool_names[tool_index(design.cells[cursor])]);
-    if (test_time) { line(15,14,TXT_EDITOR_TRIAL); duration(16,15,test_time); }
-    line(0,16,TXT_HINT_PLACE);
-    line(0,17,TXT_HINT_TEST);
+
+static UBYTE brush_detail(char tile) {
+    if (tile == '#') return wall_brush;
+    if (tile == '.') return floor_brush;
+    if (tile == '@' && (design.cells[cursor] == '.' || design.cells[cursor] == '@'))
+        return terrain_detail(cursor);
+    return 0;
 }
-static void show_hovered_tool(void) {
-    line(4,15,"                ");
-    line(4,15,tool_names[tool_index(design.cells[cursor])]);
+
+static UBYTE unique_tool(char tile) {
+    const char *unique = "@GIJDMUSRVHW";
+    while (*unique && *unique != tile) unique++;
+    return *unique != 0;
+}
+
+// Show the actual cell and the result of painting it, without modifying the
+// map. Moving a unique fixture can remove a neighbouring cabinet or drawer.
+static void previews(void) {
+    char brush = tools[tool], cell = design.cells[cursor];
+    UBYTE mask = kitchen_neighbors(cursor);
+    plan_preview(CELL_PREVIEW_X,cell,terrain_detail(cursor),mask);
+    if (unique_tool(brush)) {
+        if ((mask & 2) && design.cells[cursor+1] == brush) mask &= ~2u;
+        if ((mask & 4) && design.cells[cursor+10] == brush) mask &= ~4u;
+        if ((mask & 8) && design.cells[cursor-1] == brush) mask &= ~8u;
+    }
+    plan_preview(TOOL_PREVIEW_X,brush,brush_detail(brush),mask);
 }
 
 static void order_list(void) {
-    middle(0,TXT_EDITOR_ORDERS);
+    center(CARD_HEADER,TXT_EDITOR_ORDERS);
+    menu_picture(CLOCHE,2);
     for (UBYTE i=0; i<design.level.count; i++) {
         char n[] = "1";
         n[0] += i;
-        line(1,i+2,n);
-        line(3,i+2,dish_names[recipe_of(design.level.orders[i])]);
-        if (i==ticket) arrow(0,i+2);
+        menu_line(2,7+i,n,PAPER_INK);
+        menu_line(4,7+i,dish_names[recipe_of(design.level.orders[i])],i==ticket ? PAPRIKA_INK : PAPER_INK);
+        if (i==ticket) arrow(1,7+i);
     }
-    if (design.level.count<8) choice(2+design.level.count,TXT_EDITOR_ADD_TICKET,ticket==design.level.count);
-    line(0,13,TXT_HINT_CHOOSE);
-    line(0,14,TXT_HINT_SORT);
-    line(0,15,TXT_HINT_REMOVE);
-    line(0,17,notice ? notice : TXT_HINT_BACK);
+    if (design.level.count<8) choice(8+design.level.count,TXT_EDITOR_ADD_TICKET,ticket==design.level.count);
+}
+
+static void sort_card(void) {
+    counter(CARD_CAPTION,TXT_EDITOR_POSITION,index_in_list+1,count());
+    center(CARD_HEADER,TXT_ACTION_REORDER);
+    campaign_design_card(KITCHEN_PLAN,index_in_list,count(),FALSE);
 }
 
 void workshop_draw(void) BANKED {
-    stamp(0,0,0,0,20,18);
+    if (screen != PLAN) {
+        worktop_close_plan();
+        stamp(0,0,0,0,20,18);
+    }
     switch (screen) {
-        case LIBRARY:
-            // The large story title needs the stack space used by the library's text buffers.
-            if (campaign_view) campaign_design_card(index_in_list,count());
-            else library_card();
-            break;
+        case LIBRARY: library_card(); break;
         case ACTIONS:
-            middle(0,design.name);
-            for (UBYTE i=0; i<5; i++) choice(4+i*2,actions[i],action_item==i);
+            center(CARD_HEADER,design.name);
+            menu_picture(design.published ? STOVE : KITCHEN_PLAN,2);
+            for (UBYTE i=0; i<5; i++) choice(7+i*2,actions[i],action_item==i);
             break;
-        case TEMPLATE:
-            middle(0,TXT_EDITOR_TEMPLATE);
-            for (UBYTE i=0; i<4; i++) choice(4+i*2,templates[i],template_id==i);
+        case TEMPLATE: {
+            static const UBYTE icons[] = {KITCHEN_PLAN,LIGHTHOUSE,BURGER_SIGN,TRUCK_SIGN};
+            center(CARD_HEADER,TXT_EDITOR_TEMPLATE);
+            menu_picture(icons[template_id],3);
+            for (UBYTE i=0; i<4; i++) choice(9+i*2,templates[i],template_id==i);
             break;
+        }
         case DESK:
-            middle(0,design.name);
-            middle(1,design.published ? TXT_EDITOR_PUBLISHED : TXT_EDITOR_DRAFT);
+            center(CARD_HEADER,design.name);
+            center(CARD_HEADER+1,design.published ? TXT_EDITOR_PUBLISHED : TXT_EDITOR_DRAFT);
             for (UBYTE i=0; i<=PUBLISH; i++)
-                line(1,3+2*i,i==PUBLISH && design.published ? TXT_EDITOR_UNPUBLISH : desk_items[i]);
-            arrow(0,3+2*desk_item);
-            line(0,17,TXT_HINT_LIBRARY);
-            return;
+                choice(4+2*i,i==PUBLISH && design.published ? TXT_EDITOR_UNPUBLISH : desk_items[i],i==desk_item);
+            break;
         case PLAN:
             worktop_open_plan();
-            for (UBYTE i=0; i<CELL_COUNT; i++) draw_plan_cell(i);
+            for (UBYTE i=0; i<CELL_COUNT; i++) {
+                if (design.cells[i] == '.' && !terrain_detail(i)) i = draw_floor_run(i);
+                else draw_plan_cell(i);
+            }
             cursor_mark();
-            plan_bar();
-            kitchen_drawer_display(TRUE);
+            plan_label(TOOL_PREVIEW_X,tool);
+            plan_label(CELL_PREVIEW_X,tool_index(design.cells[cursor]));
+            previews();
+            kitchen_drawer_display(DRAWERS_PLAN);
             break;
         case PALETTE: {
-            middle(0,TXT_EDITOR_PALETTE);
+            center(CARD_HEADER,TXT_EDITOR_PALETTE);
             UBYTE start = tool & 0xF8u;
             for (UBYTE row=0; row<8; row++)
-                choice(3+row,tool_names[start+row],tool==start+row);
-            line(0,12,TXT_HINT_STYLE);
-            line(0,13,TXT_HINT_PAGE);
-            line(0,15,TXT_HINT_CHOOSE_BACK);
-            line(0,17,TXT_HINT_UNDO);
+                choice(4+row+(row>=4),tool_names[start+row],tool==start+row);
+            char page[] = "1 / 3";
+            page[0] += start/8;
+            center(CARD_FOOTER,page);
+            if (start) stamp(8,22,5,CARD_FOOTER,1,1);
+            if (start+8 < sizeof(tools)-1) arrow(13,CARD_FOOTER);
             break;
         }
         case APPEARANCE: {
             static const char * const labels[] = {TXT_STYLE_CABINET, TXT_TOOL_WALL, TXT_TOOL_FLOOR, TXT_STYLE_WALL_DETAIL, TXT_STYLE_FLOOR_DETAIL};
             const char *values[] = {styles[design.cabinet], design.wall ? styles[design.wall-1] : TXT_STYLE_PLAIN,
                                     styles[design.floor], wall_details[wall_brush], floor_details[floor_brush]};
-            middle(0,TXT_STYLE_TITLE);
+            center(CARD_HEADER,TXT_STYLE_TITLE);
             for (UBYTE i = 0; i < 5; i++) {
-                choice(2+i*3,labels[i],i==style_row);
-                line(3,3+i*3,values[i]);
+                choice(3+i*3,labels[i],i==style_row);
+                menu_line(4,4+i*3,values[i],SAGE_INK);
             }
             break;
         }
         case RECIPES:
-            middle(0,TXT_MENU_RECIPES);
+            center(CARD_HEADER,TXT_MENU_RECIPES);
             for (UBYTE i=0; i<DISH_COUNT; i++) {
-                choice(3+i*2,dish_names[i],recipe==i);
-                if (design.recipes & (1u<<i)) line(19,3+i*2,TXT_EDITOR_CHECKED);
+                choice(4+i*2,dish_names[i],recipe==i);
+                if (design.recipes & (1u<<i)) stamp(5,28,18,4+i*2,1,1);
             }
-            line(0,15,TXT_HINT_TOGGLE);
-            line(0,16,TXT_HINT_REQUIREMENTS);
             break;
         case REQUIREMENTS:
-            middle(0,dish_names[recipe]);
-            line(1,3,TXT_EDITOR_STATION); line(16,3,TXT_EDITOR_PLACED);
+            center(CARD_HEADER,dish_names[recipe]);
+            menu_line(1,3,TXT_EDITOR_STATION,PAPER_INK);
+            menu_line(16,3,TXT_EDITOR_PLACED,PAPER_INK);
             for (UBYTE i=0; required_tool(recipe,i); i++) {
                 char code = required_tool(recipe,i);
-                line(1,5+i,tool_names[tool_index(code)]);
-                line(16,5+i,design_find(code)==NO_CELL ? TXT_ANSWER_NO : TXT_ANSWER_YES);
+                UBYTE present = design_find(code)!=NO_CELL;
+                menu_line(1,5+2*i,tool_names[tool_index(code)],PAPER_INK);
+                menu_line(16,5+2*i,present ? TXT_ANSWER_YES : TXT_ANSWER_NO,present ? SAGE_INK : PAPRIKA_INK);
             }
             break;
-        case ORDERS: order_list(); return;
-        case PICK_DISH:
-            middle(0,TXT_EDITOR_PICK_DISH);
-            for (UBYTE i=0; i<DISH_COUNT; i++)
-                if (design.recipes & (1u<<i)) choice(3+i*2,dish_names[i],dish_pick==i);
-            break;
-        case TIMING: {
-            middle(0,TXT_EDITOR_TIMING);
-            for (UBYTE i=0; i<3; i++) choice(4+i*2,time_labels[i],timing==i);
-            duration(14,4,design.level.seconds);
-            duration(14,6,design.level.three_stars);
-            duration(14,8,design.level.two_stars);
-            if (test_time) { line(1,11,TXT_EDITOR_LAST_TEST); duration(14,11,test_time); }
-            line(0,14,TXT_HINT_SECONDS);
+        case ORDERS: order_list(); break;
+        case PICK_DISH: {
+            center(CARD_HEADER,TXT_EDITOR_PICK_DISH);
+            UBYTE row = 4;
+            for (UBYTE i=0; i<DISH_COUNT; i++) {
+                if (!(design.recipes & (1u<<i))) continue;
+                choice(row,dish_names[i],dish_pick==i);
+                row += 2;
+            }
             break;
         }
+        case TIMING:
+            center(CARD_HEADER,TXT_EDITOR_TIMING);
+            menu_picture(GEAR,3);
+            for (UBYTE i=0; i<3; i++) choice(8+i*2,time_labels[i],timing==i);
+            duration(14,8,design.level.seconds);
+            duration(14,10,design.level.three_stars);
+            duration(14,12,design.level.two_stars);
+            if (test_time) { menu_line(1,CARD_FOOTER,TXT_EDITOR_LAST_TEST,SAGE_INK); duration(14,CARD_FOOTER,test_time); }
+            break;
         case NAME:
-            middle(0,TXT_EDITOR_KITCHEN_NAME);
-            line(4,7,typed);
-            arrow(4+name_pos,8);
-            line(0,12,TXT_HINT_LETTER);
-            line(0,14,TXT_HINT_POSITION);
-            line(0,16,TXT_HINT_SAVE_CANCEL);
+            center(CARD_HEADER,TXT_EDITOR_KITCHEN_NAME);
+            menu_picture(KITCHEN_PLAN,CARD_ICON);
+            menu_line(4,10,typed,PAPER_INK);
+            menu_line(4+name_pos,11,"-",PAPRIKA_INK);
             break;
-        case SORT: {
-            char n[21];
-            menu_format(n, TXT_EDITOR_POSITION, index_in_list+1, count());
-            middle(1,design.name);
-            middle(7,n);
-            middle(12,TXT_HINT_LEFT_RIGHT);
-            break;
-        }
+        case SORT: sort_card(); break;
         case DELETE_CHECK:
-            middle(1,TXT_EDITOR_DELETE_KITCHEN);
-            middle(6,design.name);
-            choice(10,TXT_ACTION_CANCEL,!action_item);
-            choice(12,TXT_ACTION_DELETE,action_item);
+            center(CARD_HEADER,TXT_EDITOR_DELETE_KITCHEN);
+            campaign_design_card(TRASH,0,1,FALSE);
+            choice(13,TXT_ACTION_CANCEL,!action_item);
+            choice(15,TXT_ACTION_DELETE,action_item);
             break;
         case PROBLEM:
-            middle(1,TXT_EDITOR_INCOMPLETE);
-            if (problem==NO_ORDERS) middle(7,TXT_EDITOR_NO_ORDERS);
+            center(CARD_HEADER,TXT_EDITOR_INCOMPLETE);
+            menu_picture(problem==NO_ORDERS ? CLOCHE : KITCHEN_PLAN,CARD_ICON);
+            if (problem==NO_ORDERS) center(CARD_LABEL,TXT_EDITOR_NO_ORDERS);
             else {
-                middle(6,tool_names[tool_index(issue_tool)]);
-                middle(9,problem==NEED_TOOL ? TXT_EDITOR_MISSING : TXT_EDITOR_BLOCKED);
+                center(CARD_LABEL,tool_names[tool_index(issue_tool)]);
+                center(CARD_CAPTION,problem==NEED_TOOL ? TXT_EDITOR_MISSING : TXT_EDITOR_BLOCKED);
             }
-            middle(14,TXT_HINT_FIX);
             break;
     }
-    if (notice) line(0,17,notice);
-    else if (screen!=LIBRARY && screen!=PLAN && screen!=PALETTE && screen!=NAME) line(0,17,TXT_HINT_BACK);
+    if (notice) center(16,notice);
 }
 
 void workshop_open(UBYTE published_only) BANKED {
@@ -356,14 +344,11 @@ static void redraw_neighbors(UBYTE cell) {
 
 static void place(void) {
     char tile = tools[tool];
-    UBYTE detail = tile == '#' ? wall_brush : tile == '.' ? floor_brush :
-                   tile == '@' && design.cells[cursor] == '.' ? terrain_detail(cursor) : 0;
+    UBYTE detail = brush_detail(tile);
     if (design.cells[cursor]==tile && (tile == '@' || terrain_detail(cursor)==detail)) return;
     moved_from = NO_CELL;
     // Dispensers may repeat. Each appliance, shelf, pass and chef has its own state.
-    const char *unique = "@GIJDMUSRVHW";
-    while (*unique && *unique != tile) unique++;
-    if (*unique) {
+    if (unique_tool(tile)) {
         moved_from = design_find(tile);
         if (moved_from!=NO_CELL) {
             moved_tile = tile;
@@ -445,7 +430,7 @@ UBYTE workshop_tick(void) BANKED {
     INT8 h = INPUT_RIGHT_PRESSED ? 1 : INPUT_LEFT_PRESSED ? -1 : 0;
     if (!v && !h && !INPUT_A_PRESSED && !INPUT_B_PRESSED && !INPUT_SELECT_PRESSED && !INPUT_START_PRESSED)
         return EDITING;
-    UBYTE result = EDITING, previous_screen = screen;
+    UBYTE result = EDITING;
     notice=NULL;
     if (INPUT_B_PRESSED) {
         switch (screen) {
@@ -542,12 +527,15 @@ UBYTE workshop_tick(void) BANKED {
             else if (INPUT_SELECT_PRESSED) screen=PALETTE;
             else {
                 UBYTE previous=cursor;
+                char old = design.cells[cursor];
                 if (h && (UBYTE)(cursor%10+h)<10) cursor+=h;
                 else if (v && (UBYTE)(cursor+v*10)<CELL_COUNT) cursor+=v*10;
-                else if (INPUT_A_PRESSED) { place(); plan_bar(); }
+                else if (INPUT_A_PRESSED) place();
+                else return EDITING;
                 draw_plan_cell(previous);
                 cursor_mark();
-                if (previous!=cursor) show_hovered_tool();
+                if (old != design.cells[cursor]) plan_label(CELL_PREVIEW_X,tool_index(design.cells[cursor]));
+                previews();
                 return EDITING;
             }
             break;
@@ -624,9 +612,5 @@ UBYTE workshop_tick(void) BANKED {
             }
             break;
     }
-    if (result==EDITING) {
-        if (previous_screen==PLAN && screen!=PLAN) worktop_close_plan();
-        workshop_draw();
-    }
-    return result;
+    return result == EDITING ? REDRAW_WORKSHOP : result;
 }

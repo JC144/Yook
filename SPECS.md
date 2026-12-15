@@ -37,9 +37,11 @@ L’hôte fournit l’horloge série standard. Une invitation identifie la sessi
 
 Le menu principal donne accès à huit créations sauvegardées. Une création contient un nom de douze caractères au maximum, un plan de 10 × 7 cases, une sélection parmi les six recettes, une file de huit tickets au maximum, la durée et les seuils d’étoiles. Le plan, les collisions et les interactions du service utilisent les mêmes cases. Le départ du chef, le guichet, les appareils et chacun des deux rangements se déplacent individuellement. Les bacs et piles de vaisselle peuvent occuper plusieurs cases.
 
+Les écrans de l’éditeur reprennent les illustrations et la typographie du menu principal. Les commandes sont décrites dans le guide de jeu. Sous le plan, deux colonnes affichent le nom et le dessin de chaque élément. **OUTIL** à gauche prévisualise la pose et **CASE** à droite montre le contenu actuel sous le curseur.
+
 Une cuisine incomplète peut rester en brouillon. Pour la tester ou l’ajouter à la campagne, elle doit proposer au moins un ticket, un départ de chef et un guichet accessible. Pour chaque plat commandé, le chef doit pouvoir atteindre une case de sol adjacente à chaque poste nécessaire, y compris les contenants. Face à un poste bloqué, la commande de correction place le curseur sur la case concernée. Le test en temps réel permet à l’auteur d’évaluer la durée choisie.
 
-Les créations publiées figurent dans **MES RESTOS**, à la suite des quatre restaurants et dans l’ordre choisi dans l’éditeur. Les deux accès partagent le même enregistrement et les mêmes étoiles. Tester un niveau ouvre le service avec ses deux premiers tickets, ou un seul pour une file d’un plat. Le bilan d’essai donne le temps écoulé et propose de régler le chrono ou de retrouver le curseur du plan. Une modification de difficulté remet la création en brouillon. La remise à zéro de la campagne d’origine préserve la bibliothèque.
+Les créations publiées figurent dans **MES RESTOS**, à la suite des quatre restaurants et dans l’ordre choisi dans l’éditeur. Les deux accès partagent le même enregistrement et les mêmes étoiles. Tester un niveau ouvre le service avec ses deux premiers tickets, ou un seul pour une file d’un plat. Le bilan d’essai donne le temps écoulé. On peut ensuite régler le chrono ou retrouver le curseur du plan. Une modification de difficulté remet la création en brouillon. La remise à zéro de la campagne d’origine préserve la bibliothèque.
 
 ## Une cuisine, un service, un joueur
 

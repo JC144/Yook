@@ -63,6 +63,8 @@ Cliquez ou glissez avec **Pencil** pour peindre, utilisez **Fill** pour remplir 
 
 Depuis **HISTOIRE** dans le menu principal, appuyez deux fois sur **→**, puis sur **A** pour ouvrir **ÉDITEUR**. La bibliothèque offre **huit emplacements**. Avec **← / →**, choisissez une création ou **Nouvelle cuisine**. Commencez sur un plan vide ou reprenez la disposition du Phare, du Fast-food ou du Food Truck. Chaque modification est sauvegardée sur la cartouche.
 
+Sous le plan, **OUTIL** montre à gauche ce que vous allez poser et **CASE** montre à droite ce qui se trouve sous le curseur. Les deux aperçus suivent les motifs et les raccords des meubles. **B** revient au menu précédent.
+
 | Écran | Utilisation |
 |---|---|
 | **Plan** | Déplacez le curseur à la croix. **SELECT** ouvre la palette, **↑ / ↓** choisit un élément, **← / →** change de page et **A** équipe l’outil. Sur le plan, **A** pose l’élément. Le sol permet d’effacer une case. Reposer le chef ou un appareil le déplace. Les réserves d’ingrédients et de vaisselle peuvent être répétées. Dans la palette, **START** ouvre les réglages du meuble, du mur, du sol et des motifs à peindre. **SELECT** annule la dernière pose. |

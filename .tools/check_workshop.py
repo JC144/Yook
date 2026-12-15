@@ -5,10 +5,10 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
-from check_campaign import CARD_STARS_Y, arrows, kitchen, main_menu, medals, play, prepare_order
+from check_campaign import CARD_STARS_Y, arrows, kitchen, main_menu, medals, play, prepare_order, transition_frames
 from check_service import COMPLETE_SAVE, HUD_TEXT_Y, Pad, ROOT, POSTS, RESULT_PLATES_Y
 from localization import MENU_ALPHABET
-from menu_art import menu_shape
+from menu_art import TOOLS, menu_shape, plan_label
 from restaurant_art import layout
 
 
@@ -38,6 +38,20 @@ class Editor(Pad):
         for i, ch in enumerate(string):
             px, py = 8*(x+i), 8*y
             assert mask(self.gb.screen.image.crop((px,py,px+8,py+8))) == self.letters[ch], (x,y,string,i)
+
+    def expect_plan_label(self, column, key):
+        x = column*80 + 24
+        image = self.gb.screen.image
+        for y, text in ((112, "editor.cell" if column else "editor.tool"), (128, key)):
+            data = plan_label(self.text(text), heading=y==112)
+            paper = image.getpixel((x,y))
+            for tile in range(14):
+                for row in range(8):
+                    offset = tile*16+row*2
+                    bits = data[offset] | data[offset+1]
+                    for col in range(8):
+                        pixel = image.getpixel((x+tile%7*8+col,y+tile//7*8+row))
+                        assert (pixel!=paper) == bool(bits & (128>>col)), (column,text,tile,row,col)
 
     def expect_title(self, text):
         image = self.gb.screen.image.convert("RGB")
@@ -77,6 +91,60 @@ class Editor(Pad):
         self.keys(*(["down" if y>self.cy else "up"]*abs(y-self.cy)))
         self.cx, self.cy = x, y
         self.keys("a")
+
+
+def test_plan_previews(rom):
+    p = Editor(rom)
+    tool, cell = (8,120,24,136), (88,120,104,136)
+    try:
+        p.boot()
+        p.expect_title(p.text("editor.create"))
+        p.keys("a","a","a")
+        p.expect_plan_label(1,"tool.chef")
+        # Tile uploads should be hidden by the same paper as menu transitions.
+        for button in ("select","a"):
+            before = p.gb.screen.image.convert("RGB").tobytes()
+            frames = transition_frames(p,button,32)
+            after = frames[-1].tobytes()
+            assert before != after
+            for frame in frames:
+                assert frame.getcolors(1) or frame.tobytes() in (before,after)
+
+        # Compare both previews with the actual uncovered 16 x 16 tile.
+        for i, (_, key) in enumerate(TOOLS):
+            if i:
+                p.keys("select","down","a")
+            p.expect_plan_label(0,"tool."+key)
+            preview = p.snap(tool)
+            p.keys("a")
+            p.expect_plan_label(1,"tool."+key)
+            assert preview == p.snap(cell), (key,"selected cell")
+            p.keys("right")
+            p.expect_plan_label(1,"tool.floor")
+            assert preview == p.snap((64,80,80,96)), (key,"placed artwork")
+            p.keys("left")
+
+        # Moving the iron one cell north removes the cabinet below it.
+        # The tool must already show the drawer before placement.
+        p.keys("up")
+        before = p.snap(cell)
+        p.keys("a")
+        assert p.snap(cell) == p.snap(tool) == preview
+        p.keys("select","select")
+        assert p.snap(cell) == before and p.snap(tool) == preview
+        p.expect_plan_label(1,"tool.floor")
+
+        # A floor pattern can change without changing the tool or cell name.
+        p.keys("select","left","left","left","start","down","down","down","down","right","a","a")
+        patterned = p.snap(tool)
+        assert patterned != before == p.snap(cell)
+        p.keys("a")
+        assert p.snap(cell) == patterned
+        p.keys("select","select")
+        assert p.snap(cell) == before
+    finally:
+        p.gb.stop(False)
+    print("Both plan columns match all 24 tools, placement, movement, undo and painted floors.")
 
 
 def test_soup_animation(rom):
@@ -207,16 +275,16 @@ def test_workshop(rom):
     p.boot()
     p.keys("a","down","a")  # New kitchen, lighthouse template
     default_name = p.text("editor.default_name", n=1)
-    p.expect(None,0,default_name)
-    p.expect(1,15,p.text("editor.publish"))
+    p.expect(None,1,default_name)
+    p.expect(2,16,p.text("editor.publish"))
     p.keys("a")
     p.cx,p.cy,p.brush = 4,5,0
     original = p.snap((0,0,160,112))
     p.paint("#",8,2)  # Seal the only face of the pass.
     p.keys("start")
-    p.expect(None,9,p.text("editor.blocked"))
+    p.expect(None,13,p.text("editor.blocked"))
     p.keys("a")
-    p.expect(0,14,p.text("tool.pass"))
+    p.expect_plan_label(0,"tool.pass")
     p.keys("select","select")  # Undo the wall, including the validation cursor jump.
     p.cx,p.cy,p.brush = 8,2,3
     p.keys("left","left","left","left","down","down","down")
@@ -235,13 +303,13 @@ def test_workshop(rom):
     for i in range(2,6):
         p.keys("a",*(["down"]*i),"a","down")
     p.keys("up","left","right")  # Move a ticket both ways.
-    p.expect(3,7,p.text("recipe.waffle.name").upper())
+    p.expect(4,12,p.text("recipe.waffle.name").upper())
     p.keys("down","a","a","select")  # Add and remove a duplicate.
     p.keys("b","down","a",*(["right"]*12),"b")
     p.keys("down","a","down","a")  # Rename CUISINE 1 to DUISINE 1.
     alphabet = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     edited_name = alphabet[(alphabet.index(default_name[0])+1) % len(alphabet)] + default_name[1:]
-    p.expect(None,0,edited_name)
+    p.expect(None,1,edited_name)
     p.keys("down","a")  # Test the draft.
     p.frames(45)
     assert p.clock() in (179,180)
@@ -259,12 +327,13 @@ def test_workshop(rom):
         p.frames(35)
         if i<5: assert p.number(64,HUD_TEXT_Y)==i+1
     assert p.number(112,RESULT_PLATES_Y)==6
+    assert p.gb.screen.image.crop((0,128,160,144)).getcolors(1)
     p.keys("a")
     p.frames(35)
-    p.expect(1,11,p.text("editor.last_test"))
+    p.expect(1,15,p.text("editor.last_test"))
     p.keys("b","down","down","down","a")  # Publish.
-    p.expect(None,10,p.text("editor.published"))
-    p.expect(None,12,p.text("editor.stars", n=0))
+    p.expect(None,2,p.text("editor.published"))
+    medals(p,CARD_STARS_Y,0)
 
     # A shorter published service earns a record reachable from both entry points.
     p.keys("a","down","a","down","down","a")
@@ -300,12 +369,12 @@ def test_workshop(rom):
     battery.seek(0)
     p=Editor(rom,save=battery)
     p.boot()
-    p.expect(None,12,p.text("editor.stars", n=3))
+    medals(p,CARD_STARS_Y,3)
     p.keys("a","down","down","a","b")  # Duplicate into a separate draft.
-    p.expect(None,10,p.text("editor.draft"))
-    p.expect(None,12,p.text("editor.stars", n=0))
+    p.expect(None,2,p.text("editor.draft"))
+    medals(p,CARD_STARS_Y,0)
     p.keys("a","down","down","down","a","left","b","b","right")
-    p.expect(None,12,p.text("editor.stars", n=3))
+    medals(p,CARD_STARS_Y,3)
     # Reset built-in medals. Custom levels and their stars survive.
     p.keys("b","right")
     p.expect_title(p.text("menu.settings"))
@@ -315,7 +384,7 @@ def test_workshop(rom):
     p.keys("right")
     p.expect(None,13,p.text("settings.all_data"))
     p.keys("a","right","a","b","left","a","right")
-    p.expect(None,12,p.text("editor.stars", n=3))
+    medals(p,CARD_STARS_Y,3)
     p.keys("left","a","down","a",*(["down"]*6),"a")  # Publish the reordered copy.
     p.keys("b","left","left","a",*(["right"]*4),"a")
     medals(p,CARD_STARS_Y,0)
@@ -325,11 +394,11 @@ def test_workshop(rom):
     arrows(p,True,False)
     p.keys("b","b","right","right","a","right","a","down","a","a","a")
     p.keys("select","select","b","b")  # Undo restoring a rated, published plan.
-    p.expect(None,10,p.text("editor.published"))
-    p.expect(None,12,p.text("editor.stars", n=3))
+    p.expect(None,2,p.text("editor.published"))
+    medals(p,CARD_STARS_Y,3)
     p.keys("a","down","a","down","down","down","a","left","b","b")
-    p.expect(None,10,p.text("editor.draft"))
-    p.expect(None,12,p.text("editor.stars", n=0))
+    p.expect(None,2,p.text("editor.draft"))
+    medals(p,CARD_STARS_Y,0)
     p.gb.stop(False)
     print("Editor, validation, undo, six mixed recipes, test timing, publication, shared stars, copy, order and cold boot verified.")
 
@@ -370,13 +439,13 @@ def test_legacy_appearance(rom):
     save[256:256+len(record)] = record
     p = Editor(rom,save=BytesIO(save))
     p.boot()
-    p.expect(None,9,"OLD QUAY")
-    p.expect(None,12,p.text("editor.stars",n=3))
+    p.expect_title("OLD QUAY")
+    medals(p,CARD_STARS_Y,3)
     p.keys("a","down","a","a")
     cabinet = (32,0,48,16)  # tomato supply
     before = p.gb.screen.image.crop(cabinet)
     p.keys("select","start")
-    p.expect(None,0,p.text("style.title"))
+    p.expect(None,1,p.text("style.title"))
     p.keys("left","down","right","down","right","down","right","down","right","a","a")
     after = p.gb.screen.image.crop(cabinet)
     assert before.crop((0,0,16,12)).tobytes() == after.crop((0,0,16,12)).tobytes()
@@ -403,19 +472,20 @@ def test_empty_and_capacity(rom):
     p = Editor(rom)
     p.boot()
     p.keys("a","a","a","start")
-    p.expect(None,7,p.text("editor.no_orders"))
+    p.expect(None,9,p.text("editor.no_orders"))
     p.keys("a","a")
-    p.expect(0,17,p.text("editor.choose_recipes"))
+    p.expect(None,16,p.text("editor.choose_recipes"))
     p.keys("b","down","a",*(["down"]*4),"a","b","down","a","a","a","b")
     p.keys("up","up","a","start")
-    p.expect(None,6,p.text("tool.pass"))
+    p.expect(None,9,p.text("tool.pass"))
     p.keys("a")
     p.cx,p.cy,p.brush = 4,5,3
     for code,x,y in [("G",8,5),("P",0,0),("#",1,0),("#",0,1),("P",5,3),("H",7,5),("@",9,6)]:
         p.paint(code,x,y)
+    original_plan = p.snap((0,0,160,144))
     # One reserve is walled in, but the second supplies the same ingredient.
     p.keys("b","down","down","down","a",*(["left"]*23))
-    for y in (4,6,8): p.expect(14,y,"0:05")
+    for y in (8,10,12): p.expect(14,y,"0:05")
     p.keys("b","down","down","a")
     p.frames(45)
     for key in ("right","down"):
@@ -425,21 +495,24 @@ def test_empty_and_capacity(rom):
         assert (min(s.x for s in sprites),min(s.y for s in sprites))==(144,96)
     p.frames(360)
     assert p.number(112,120)==0 and p.number(136,120)==5
+    assert p.gb.screen.image.crop((0,128,160,144)).getcolors(1)
     p.keys("b")
     p.frames(30)
-    p.expect(4,15,p.text("tool.chef"))
+    p.expect_plan_label(1,"tool.chef")
+    assert p.snap((0,0,160,144)) == original_plan, "Plan colours changed on return from a test"
     p.keys("b","down","a")  # Publish from the test row.
     for _ in range(7):
         p.keys("a","down","down","a","b")
-    p.expect(None,2,p.text("editor.slots", n=8))
+    p.expect(None,3,p.text("editor.slots", n=8))
     p.keys("right","a","down","down","a")
-    p.expect(0,17,p.text("editor.full"))
+    p.expect(None,16,p.text("editor.full"))
     p.keys("down","down","a","a")  # Default confirmation cancels.
     p.keys("b")
-    p.expect(None,2,p.text("editor.slots", n=8))
+    p.expect(None,3,p.text("editor.slots", n=8))
     p.keys("a","down","down","down","down","a","down","a")
-    p.expect(None,2,p.text("editor.slots", n=7))
-    p.expect(None,9,p.text("editor.new"))
+    p.expect(None,15,p.text("editor.slots", n=7))
+    p.expect_title(p.text("editor.create"))
+    p.expect(None,13,p.text("editor.new"))
     p.keys("a","down","down","down","a","a","start")
     p.frames(35)
     assert p.clock() in (119,120)
@@ -451,6 +524,7 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom",type=Path)
     rom=parser.parse_args().rom
+    test_plan_previews(rom)
     test_soup_animation(rom)
     test_grill_animation(rom)
     test_workshop(rom)

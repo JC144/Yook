@@ -383,8 +383,6 @@ def result(won, tr):
     digits(c,144,0)
     label(c.im,16,168,tr("result.trial_time"),1)
     label(c.im,121,168,":",0)
-    label(c.im,12,176,tr("result.timer"),1)
-    label(c.im,100,176,tr("result.plan"),1)
     c.save("victoire" if won else "depart")
 
 

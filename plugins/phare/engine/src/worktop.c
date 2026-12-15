@@ -6,7 +6,8 @@
 #include "bankdata.h"
 #include "data_manager.h"
 #include "kitchen_neighbors.h"
-#include "menu_card.h"
+#define PLAN_LABEL_PIXELS
+#include "plan_labels.h"
 #include "palette.h"
 #include "kitchen_palettes.h"
 #include "screen_tiles.h"
@@ -36,33 +37,61 @@ static void read_tilesets(void) {
     }
 }
 
+// Slots 88..167 in bank 1 correspond to the bottom four rows. The label
+// strips occupy seven tiles next to each preview, with one tile of padding.
+#define PLAN_BAR_START (20u * KITCHEN_TILE_ROWS - BANK_TILES)
+static void label_strip(UBYTE x, UBYTE row, const UBYTE *pixels) {
+    UBYTE first = PLAN_BAR_START + row*20 + x + 2;
+    set_bkg_data(first,7,pixels);
+    set_bkg_data(first+20,7,pixels+7*16);
+}
+
+void plan_label(UBYTE x, UBYTE tool) BANKED {
+    VBK_REG = 1;
+    label_strip(x,2,plan_names[tool]);
+    VBK_REG = 0;
+}
+
 void worktop_open_plan(void) BANKED {
     read_tilesets();
     full_screen = PLAN_BACKGROUND;
     terrain_cache_init(FALSE);
-    // Keep the plan labels available while station art occupies the menu atlas.
+    static const UBYTE paper[16] = {0};
+    static const UBYTE divider[16] = {128,0,128,0,128,0,128,0,128,0,128,0,128,0,128,0};
     VBK_REG = 1;
-    for (UBYTE i = 0; i != sizeof(menu_glyphs); i++) {
-        UBYTE id = menu_glyphs[i], bank = (menu_glyph_attrs[i] >> 3) & 1;
-        if (id >= 128) id -= gaps[bank];
-        const tileset_t *set = sources[bank].ptr;
-        SetBankedBkgData(PLAN_FONT_START+i, 1, set->tiles+(UWORD)id*16, sources[bank].bank);
-    }
+    set_bkg_data(PLAN_BAR_START,1,paper);
+    set_bkg_data(PLAN_BAR_START+1,1,divider);
+    label_strip(TOOL_PREVIEW_X,0,plan_headings[0]);
+    label_strip(CELL_PREVIEW_X,0,plan_headings[1]);
+    fill_bkg_rect(0,KITCHEN_TILE_ROWS,20,5,8);
     VBK_REG = 0;
-    set_bkg_palette(0, 8, kitchen_palettes);
-    set_bkg_palette(CABINET_SLOT,1,cabinet_colors[design.cabinet]);
+    for (UBYTE row = 0; row < 4; row++) {
+        UBYTE ids[20];
+        for (UBYTE x = 0; x < 20; x++)
+            ids[x] = x%10 < 3 ? PLAN_BAR_START : PLAN_BAR_START + row*20 + x;
+        ids[10] = PLAN_BAR_START+1;
+        set_bkg_tiles(0,KITCHEN_TILE_ROWS+row,20,1,ids);
+        if (KITCHEN_TILE_ROWS+row == PREVIEW_Y+1) set_bkg_tiles(0,PREVIEW_DRAWER_ROW,20,1,ids);
+    }
+    // Both the menu transition and the fade after a test use this palette.
+    memcpy(BkgPalette,kitchen_palettes,sizeof(BkgPalette));
+    memcpy(&BkgPalette[CABINET_SLOT],cabinet_colors[design.cabinet],sizeof(BkgPalette[0]));
 }
 
-// GB Studio uses this routine to restore both chunks of a scene's tileset.
+// Reload the menu's tiles and colours from the scene, without keeping a RAM copy.
 void load_bkg_tileset(const tileset_t *tiles, UBYTE bank) BANKED;
+UBYTE do_load_palette(palette_entry_t *dest, const palette_t *palette, UBYTE bank) BANKED;
 void worktop_close_plan(void) BANKED {
-    kitchen_drawer_display(FALSE);
+    if (full_screen != PLAN_BACKGROUND) return;
+    kitchen_drawer_display(DRAWERS_OFF);
     for (UBYTE i = 0; i != 2; i++) {
         VBK_REG = i;
         load_bkg_tileset(sources[i].ptr, sources[i].bank);
     }
     VBK_REG = 0;
-    set_bkg_palette(0, 8, &BkgPalette[0].c0);
+    far_ptr_t colors;
+    ReadBankedFarPtr(&colors,&((const scene_t *)current_scene.ptr)->palette,current_scene.bank);
+    do_load_palette(BkgPalette,colors.ptr,colors.bank);
     full_screen = SHARED_BACKGROUND;
 }
 

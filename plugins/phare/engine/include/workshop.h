@@ -8,7 +8,6 @@
 #define DETAIL_BYTES ((CELL_COUNT + 3) / 4)
 #define NAME_LENGTH 12
 #define NO_CELL 255
-#define TOOL_CODES ".#@GXIJTDMCBSAKNLURPFHVW"
 
 typedef struct {
     char name[NAME_LENGTH + 1], cells[CELL_COUNT];
@@ -20,7 +19,7 @@ typedef struct {
 extern kitchen_design_t design;
 extern UBYTE workshop_play, workshop_elapsed;
 enum workshop_mode { BUILTIN_SERVICE, DESIGN_TEST, DESIGN_SERVICE };
-enum workshop_action { EDITING, CLOSE_WORKSHOP, LAUNCH_DESIGN };
+enum workshop_action { EDITING, CLOSE_WORKSHOP, LAUNCH_DESIGN, REDRAW_WORKSHOP };
 
 void library_load(void) BANKED;
 UBYTE library_count(UBYTE published_only) BANKED;

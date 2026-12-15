@@ -5,13 +5,15 @@
 
 enum terrain_kind { WALL_TERRAIN, FLOOR_TERRAIN, START_MARKER };
 enum worktop_mode { SHARED_BACKGROUND, FULL_BACKGROUND, PLAN_BACKGROUND };
-// The 20 x 14 plan uses 192 tiles in bank 0 and 88 in bank 1.
 #define CABINET_SLOT 6u
-#define PLAN_FONT_START 88u
+#define TOOL_PREVIEW_X 1u
+#define CELL_PREVIEW_X 11u
 
 void worktop_init(void) BANKED;
 void worktop_open_plan(void) BANKED;
 void worktop_close_plan(void) BANKED;
+void plan_label(UBYTE x, UBYTE tool) BANKED;
+void plan_preview(UBYTE x, char code, UBYTE detail, UBYTE mask) BANKED;
 void terrain_cache_init(UBYTE service) BANKED;
 UBYTE draw_floor_run(UBYTE cell) BANKED;
 void draw_terrain(UBYTE cell, UBYTE style, UBYTE floor) BANKED;

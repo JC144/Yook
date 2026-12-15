@@ -2,6 +2,7 @@
 #define YOOK_MENU_CARD_H
 
 #include "screen_tiles.h"
+#include <string.h>
 
 #define MENU_FONT_ROWS 3
 extern UBYTE menu_glyphs[20*MENU_FONT_ROWS], menu_glyph_attrs[20*MENU_FONT_ROWS];
@@ -23,6 +24,26 @@ static UBYTE menu_glyph(UBYTE c) {
     }
 }
 
+// Preserve the atlas tile's flips and VRAM bank when tinting a menu row.
+enum menu_ink { PAPER_INK, PAPRIKA_INK, SAGE_INK };
+static void menu_line(UBYTE x, UBYTE y, const char *s, UBYTE ink) {
+    UBYTE tiles[20], attrs[20], n = 0;
+    while (*s && x+n < 20) {
+        UBYTE tile = menu_glyph(*s++);
+        tiles[n] = menu_glyphs[tile];
+        attrs[n++] = (menu_glyph_attrs[tile] & ~7u) | ink;
+    }
+    if (!n) return;
+    set_bkg_tiles(x,y,n,1,tiles);
+    VBK_REG = 1;
+    set_bkg_tiles(x,y,n,1,attrs);
+    VBK_REG = 0;
+}
+
+static void center(UBYTE row, const char *s) {
+    menu_line((20-(UBYTE)strlen(s))/2,row,s,PAPER_INK);
+}
+
 // Catalog placeholders represent a single digit in these menus (up to 8 slots).
 static void menu_format(char *out, const char *pattern, UBYTE n, UBYTE total) {
     while (*pattern) {
@@ -40,8 +61,12 @@ enum card_row {
     CARD_STARS = 12, CARD_CAPTION = CARD_STARS + 1, CARD_FOOTER = 15
 };
 
+static void menu_picture(UBYTE icon, UBYTE row) {
+    stamp((icon%5)*4,18+(icon/5)*4,8,row,4,4);
+}
+
 static void card_vignette(UBYTE icon, UBYTE index, UBYTE count) {
-    stamp((icon%5)*4,18+(icon/5)*4,8,CARD_ICON,4,4);
+    menu_picture(icon,CARD_ICON);
     // The 16 px strips straddle the screen's vertical midpoint at y = 72.
     stamp(0,index ? 32 : 0,1,CARD_ARROW,1,2);
     stamp(1,index+1<count ? 32 : 0,18,CARD_ARROW,1,2);
