@@ -4,7 +4,7 @@ import json
 from binascii import crc_hqx
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from io import BytesIO
 from pathlib import Path
 import socket
@@ -17,6 +17,8 @@ from build_roms import build, compiler, copy_sources
 from rom_support import (BGB_MASK, CATALOG, COMPLETE_SAVE, HUD_TEXT_Y, ROOT, Editor,
                          assert_title, battery_after, read_digit)
 from story_campaign import EDITOR, read
+
+OVERLAY_Y = {"select": 0, "start": 88}
 
 
 def level_access(rom):
@@ -66,29 +68,96 @@ def exchange(sender, receiver):
         return tx.memory[start+4] | tx.memory[start+5] << 8
 
 
-def full_service(rom, guest_rom):
+def linked_frames(players, count, presses=None):
+    for i in range(count):
+        if not i % 4:
+            for j, sender in enumerate(players):
+                sequence = exchange(sender, players[1-j])
+                if presses is not None and sequence is not None:
+                    presses[j].add(sequence)
+        for pad in players:
+            pad.frames(1)
+
+
+@contextmanager
+def truck_service(rom, guest_rom):
     original = bytearray(COMPLETE_SAVE.read_bytes())
     original[7] &= 0xfc  # Slot 12 must be eligible to earn solo medals.
     host, guest = players = [Editor(path, save=BytesIO(original)) for path in (rom, guest_rom)]
-    presses = [set(), set()]
+    try:
+        for p in players:
+            p.frames(230)
+            p.keys("start", "right", "a")
+        guest.keys("right", "a")
+        host.keys("a", "right", "a", "a")
+        linked_frames(players, 110)
+        for p in players:
+            assert 70 <= p.clock() <= 75
+        yield players
+    finally:
+        saves = [battery_after(p).getvalue() for p in players]
+    assert saves == [original, original], "Link changed solo data"
 
-    def frames(count, connected=True):
-        for i in range(count):
-            if connected and not i % 4:
-                for j, sender in enumerate(players):
-                    sequence = exchange(sender, players[1-j])
-                    if sequence is not None:
-                        presses[j].add(sequence)
-            for pad in players:
-                pad.frames(1)
 
-    def press(key, held=1, rest=24, chefs=(0,)):
+def expect_window(p, y):
+    actual = p.gb.memory[0xff4a]
+    assert actual == y, (p.lang, "window Y", actual, "expected", y)
+
+
+def wait_for_link(p):
+    p.frames(125)  # No packets from the peer.
+    expect_window(p, 104)
+
+
+def check_lobby(players):
+    for p, title in zip(players, ("link.host", "link.join")):
+        assert p.gb.memory[p.gb.address("_coop_role")] == 0
+        expect_window(p, 144)
+        p.expect_title(p.text(title))
+
+
+def interrupted_exit(rom, guest_rom, key, quitter, *, peer_waits):
+    with truck_service(rom, guest_rom) as players:
+        local, peer = players[quitter], players[1-quitter]
+        local.gb.button(key, 1)
+        linked_frames(players, 32)
+        for p in players:
+            expect_window(p, OVERLAY_Y[key])
+        wait_for_link(local)
+        if peer_waits:
+            wait_for_link(peer)
+
+        # Only the cancelling console gets B. Deliver its GOODBYE to the peer.
+        local.keys("b")
+        assert local.gb.memory[local.gb.address("_coop_role")] == 0
+        exchange(local, peer)
+        for p in players:
+            p.frames(96)
+        check_lobby(players)
+        for p in players:
+            p.keys("b", "left", "a", "a", "a")  # Story, Food Truck, level 1
+            p.frames(40)
+            assert p.gb.memory[p.gb.address("_coop_role")] == 0
+            assert p.number(64, HUD_TEXT_Y) == 0 and p.number(80, HUD_TEXT_Y) == 5
+            before = p.clock()
+            p.frames(60)
+            assert 74 <= before <= 75 and p.clock() < before, (p.lang, key, before)
+
+
+def full_service(rom, guest_rom):
+    for key in OVERLAY_Y:
+        for quitter in (0, 1):
+            interrupted_exit(rom, guest_rom, key, quitter, peer_waits=True)
+            interrupted_exit(rom, guest_rom, key, quitter, peer_waits=False)
+    print("Link: book and pause exits via B and peer goodbye, solo restart and saves verified.")
+
+    def press(key, held=1, rest=24, chefs=(0,), presses=None):
         for i in chefs:
             players[i].gb.button_press(key)
-        frames(held)
+        linked_frames(players, held, presses)
         for i in chefs:
             players[i].gb.button_release(key)
-        frames(rest)
+        linked_frames(players, rest, presses)
 
     def panini(chef):
         press("left", 80, chefs=(chef,))
@@ -118,28 +187,22 @@ def full_service(rom, guest_rom):
         press("a")
         press("right", 32)
 
-    try:
-        for p in players:
-            p.frames(230)
-            p.keys("start", "right", "a")
-        guest.keys("right", "a")
-        host.keys("a", "right", "a", "a")
-        frames(110)
-        for p in players:
-            assert 70 <= p.clock() <= 75
-        paused = [p.clock() for p in players]
-        press("start", chefs=(1,))
-        windows = [p.snap((0,88,160,144)) for p in players]
-        frames(125, connected=False)
-        for p in players:
-            assert p.gb.memory[0xff4a] == 104, "Missing Link wait window"
-        frames(100)
-        for p in players:
-            assert p.gb.memory[0xff4a] == 88, "Pause menu lost after reconnection"
-        assert [p.snap((0,88,160,144)) for p in players] == windows
-        press("start")
-        for p, before in zip(players, paused):
-            assert before - p.clock() in (0, 1)
+    with truck_service(rom, guest_rom) as players:
+        for key, y in OVERLAY_Y.items():
+            paused = [p.clock() for p in players]
+            press(key, chefs=(1,))
+            rect = (0, y, 160, 144)
+            windows = [p.snap(rect) for p in players]
+            for p in players:
+                expect_window(p, y)
+                wait_for_link(p)
+            linked_frames(players, 100)
+            for p, window in zip(players, windows):
+                expect_window(p, y)
+                assert p.snap(rect) == window, (p.lang, key, "Overlay changed after reconnect")
+            press(key)
+            for p, before in zip(players, paused):
+                assert before - p.clock() in (0, 1)
         for n in range(1, 5):
             if n % 2:
                 panini(0)
@@ -154,7 +217,7 @@ def full_service(rom, guest_rom):
         for p in players:
             assert not p.gb.screen.image.crop((144,128,160,144)).getcolors(1)
         presses = [set(), set()]
-        press("a", rest=72, chefs=(0,1))
+        press("a", rest=72, chefs=(0,1), presses=presses)
         assert len(presses[0] & presses[1]) == 1, "Final presses landed on different input blocks"
         for p in players:
             assert p.number(112, 96) == p.number(128, 96) == 5
@@ -165,12 +228,7 @@ def full_service(rom, guest_rom):
         press("down")
         press("down")
         press("a", rest=96)
-        for p in players:
-            p.expect_title(p.text("link.join" if p is guest else "link.host"))
-            assert p.gb.memory[p.gb.address("_coop_role")] == 0
-    finally:
-        saves = [battery_after(p).getvalue() for p in players]
-    assert saves == [original, original], "Link changed solo data"
+        check_lobby(players)
     print("Link: wait, reconnect, pause, 5/5, simultaneous final delivery, replay, quit and solo saves verified.")
 
 

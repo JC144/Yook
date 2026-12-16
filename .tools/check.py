@@ -2,12 +2,14 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 
+import rom_install
 from localization import ROOT, LANGUAGES
 
 if not __debug__:
@@ -66,53 +68,40 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def install_test_pair(output):
-    # Keep the optional full campaign battery separate from normal play.
-    # Subsequent releases only refresh the cartridge, never player progress.
-    test = output.parent / "test-verifie"
-    test.mkdir(exist_ok=True)
-    save = test / "Yook-test.sav"
-    if not save.exists():
-        battery = (ROOT / "tests/saves/Yook.sav").read_bytes()
-        with save.open("xb") as file:
-            file.write(battery)
-    for suffix in (".gbc", ".checks.json"):
-        shutil.copy2(output / ("Yook-fr" + suffix), test / ("Yook-test" + suffix))
-    if digest(test / "Yook-test.gbc") != digest(output / "Yook-fr.gbc"):
-        raise ValueError("Test cartridge differs from the verified French ROM")
+def copy_once(source, target):
+    # Expose only a complete save. Never overwrite a save that appeared
+    # while we were copying it, even when seeding the test cartridge.
+    if target.exists():
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        staged = Path(tmp) / target.name
+        shutil.copy2(source, staged)
+        try:
+            if os.name == "nt":
+                staged.rename(target)
+            else:
+                os.link(staged, target)
+        except FileExistsError:
+            pass
 
 
 def publish(folder, revision, dirty):
-    # The candidate is already on the destination volume. Validate both
-    # before replacing anything and limit publication to these named files.
     output = ROOT / "build/rom"
-    output.mkdir(parents=True, exist_ok=True)
-    hashes, sources = {}, set()
-    files = []
-    for lang in LANGUAGES:
-        rom = folder / f"Yook-{lang}.gbc"
-        meta = rom.with_suffix(".checks.json")
-        hashes[rom.name] = digest(rom)
-        info = json.loads(meta.read_text())
-        sources.add(info["source_sha256"])
-        if hashes[rom.name] != info["sha256"]:
-            raise ValueError(f"{rom} changed during checks")
-        files.extend([rom, meta])
-    if len(sources) != 1:
-        raise ValueError("Cartridges built from different sources")
-    for save in [*output.glob("Yook-*.sav"), *(output.parent / "test-verifie").glob("Yook-test.sav")]:
-        backup = output.parent / "save-backups" / digest(save) / save.name
-        backup.parent.mkdir(parents=True, exist_ok=True)
-        if not backup.exists():
-            shutil.copy2(save, backup)
-        if digest(backup) != digest(save):
+    rom_install.recover(output)
+    files, hashes, source = rom_install.read_pair(folder)
+    test = output.parent / "test-verifie"
+    for save in [*output.glob("Yook-*.sav"), *test.glob("Yook-test.sav")]:
+        original = digest(save)
+        backup = output.parent / "save-backups" / original / save.name
+        copy_once(save, backup)
+        if digest(backup) != original or digest(save) != original:
             raise ValueError(f"Save changed during backup: {save}")
-    report = dict(commit=revision, working_tree_changes=dirty, source_sha256=sources.pop(), sha256=hashes)
-    manifest = folder / "release.json"
-    manifest.write_text(json.dumps(report, indent=2) + "\n")
-    for path in [*files, manifest]:
-        path.replace(output / path.name)
-    install_test_pair(output)
+    copy_once(ROOT / "tests/saves/Yook.sav", test / "Yook-test.sav")
+    report = dict(commit=revision, working_tree_changes=dirty, source_sha256=source, sha256=hashes)
+    files.update(rom_install.test_files(files))
+    files["release.json"] = (json.dumps(report, indent=2) + "\n").encode()
+    rom_install.install(output, files)
     print("Published", output, report)
 
 
@@ -124,6 +113,10 @@ def main():
     release = args.suite == "release"
     if release and args.rom_dir:
         parser.error("release always builds a fresh pair")
+    if release:
+        rom_install.recover(ROOT / "build/rom")
+    if args.rom_dir and (args.rom_dir / rom_install.PENDING).exists():
+        parser.error(f"Interrupted update. Run python .tools/rom_install.py \"{args.rom_dir}\" first.")
     checks = Checks()
     checks.run("tests/check_contracts.py")
     if args.suite == "quick":

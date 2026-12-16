@@ -20,6 +20,12 @@ typedef struct {
 
 extern service_level_t active_level;
 extern UBYTE restaurant, earned_stars, service_state;
+
+// Menu rows and titles upload synchronously. Workshop validation finishes
+// inside workshop_tick before menu_tick redraws. None run in an interrupt.
+#define MENU_SCRATCH_BYTES (20 * 8)
+extern UBYTE menu_scratch[MENU_SCRATCH_BYTES];
+
 void fixed_camera(void) BANKED;
 void story_load(UBYTE stage) BANKED;
 void campaign_finish(UBYTE seconds_left, UINT16 fraction) BANKED;

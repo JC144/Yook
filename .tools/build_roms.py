@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 
+import rom_install
 from localization import LANGUAGES, ROOT, load_catalog
 
 
@@ -178,9 +179,10 @@ def main():
     if args.test_pair and (args.story.resolve() != (ROOT / "story-editor/story.json").resolve()
                            or args.test_pair.exists()):
         parser.error("--test-pair needs the project campaign and a new directory")
+    output = args.output.resolve()
+    rom_install.recover(output)
     load_catalog()
     command = compiler(args.cli)
-    output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="yook-", dir=output.parent) as tmp:
         work = Path(tmp)
@@ -189,17 +191,22 @@ def main():
         copy_sources(source, args.story)
         for lang in LANGUAGES[1:]:
             shutil.copytree(source, work / lang)
-        roms = [build(lang, work, command) for lang in LANGUAGES]
-        for rom in roms:
-            dest = output / rom.name
-            rom.with_suffix(".checks.json").replace(dest.with_suffix(".checks.json"))
-            rom.replace(dest)
-            print(dest)
+        for lang in LANGUAGES:
+            build(lang, work, command)
+        files, _, _ = rom_install.read_pair(work)
+        rom_install.install(output, files)
+        for lang in LANGUAGES:
+            print(output / f"Yook-{lang}.gbc")
     if args.test_pair:
-        args.test_pair.mkdir(parents=True)
-        shutil.copy2(output / "Yook-fr.gbc", args.test_pair / "Yook-test.gbc")
-        shutil.copy2(output / "Yook-fr.checks.json", args.test_pair / "Yook-test.checks.json")
-        shutil.copy2(ROOT / "tests/saves/Yook.sav", args.test_pair / "Yook-test.sav")
+        # This optional directory is new. Publish all three files in one rename.
+        args.test_pair.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=args.test_pair.parent) as tmp:
+            stage = Path(tmp) / "pair"
+            stage.mkdir()
+            for name, data in rom_install.test_files(files).items():
+                (stage / name).write_bytes(data)
+            shutil.copy2(ROOT / "tests/saves/Yook.sav", stage / "Yook-test.sav")
+            stage.rename(args.test_pair)
 
 
 if __name__ == "__main__":

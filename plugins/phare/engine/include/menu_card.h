@@ -1,15 +1,12 @@
 #ifndef YOOK_MENU_CARD_H
 #define YOOK_MENU_CARD_H
 
+#include "campaign.h"
 #include "screen_tiles.h"
 #include <string.h>
 
 #define MENU_GLYPHS 45
 extern UBYTE menu_glyphs[MENU_GLYPHS], menu_glyph_attrs[MENU_GLYPHS];
-// Synchronous menu draws only. Neither uploader calls another draw or runs
-// in an ISR. A title needs eight scanlines per column, a row just two.
-#define MENU_SCRATCH_BYTES (20 * 8)
-extern UBYTE menu_scratch[MENU_SCRATCH_BYTES];
 
 // Glyph indices match MENU_ALPHABET in the atlas generator.
 static UBYTE menu_glyph(UBYTE c) {

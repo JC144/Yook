@@ -19,7 +19,7 @@ Run the kitchen solo or share it with a friend over a Link Cable. The game comes
 5. [Make a kitchen](#make-a-kitchen) 
 6. [License and contributions](#license-and-contributions)
 
-Open `docs/manual.html` in a browser to read the illustrated booklet offline in English or French. Choose **Print** for individual pages or a foldable booklet.
+Open `docs/index.html` in a browser to read the illustrated booklet offline in English or French. Choose **Print** for individual pages or a foldable booklet.
 
 ## Get the game
 [Latest release: 2026-12-15 v1.0.1](https://github.com/JC144/Yook/releases/tag/v1.0.1)
@@ -148,6 +148,8 @@ python .tools/build_roms.py
 ```
 
 Open `build/candidate/Yook-en.gbc` for English or `build/candidate/Yook-fr.gbc` for French. If you've run the [full release checks](AGENTS.md#local-releases), the verified pair is in `build/rom/`.
+
+If an update stops midway, close any emulator using those files and leave `.yook-pending` in place. The next build or release restores the previous set before starting. To recover without rebuilding, run `python .tools/rom_install.py build/candidate` or `python .tools/rom_install.py build/rom`. For a custom build, use its `--output` directory. Release recovery includes the test cartridge in `build/test-verifie/`. Recovery leaves saves and backups untouched.
 
 If the CLI is installed elsewhere, use `python .tools/build_roms.py --cli "path/to/gb-studio-cli.js"`. You can also open [Yook.gbsproj](Yook.gbsproj) in **GB Studio 4.3.2** to explore the scenes and export the French version.
 

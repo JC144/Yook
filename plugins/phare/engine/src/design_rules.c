@@ -50,7 +50,9 @@ void design_template(UBYTE id) BANKED {
 }
 
 // Mark walkable cells and every station that can be faced from one of them.
-static UBYTE reachable[CELL_COUNT];
+#define reachable menu_scratch
+typedef char check_reachable_bounds[(CELL_COUNT <= sizeof(menu_scratch)) ? 1 : -1];
+
 static UBYTE visit(UBYTE cell) {
     if (reachable[cell]) return FALSE;
     reachable[cell] = 1;
@@ -85,7 +87,7 @@ UBYTE design_validate(void) BANKED {
             found = TRUE;
         }
     }
-    memset(reachable, 0, sizeof(reachable));
+    memset(reachable, 0, CELL_COUNT);
     reachable[issue_cell] = 1;
     UBYTE changed;
     do {

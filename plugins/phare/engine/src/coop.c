@@ -213,7 +213,7 @@ void coop_leave(void) BANKED {
 UBYTE coop_frame(void) BANKED {
     poll();
     if (ended || (stalled >= LOST_FRAMES && INPUT_B_PRESSED)) {
-        if (stalled >= LOST_FRAMES) kitchen_link_wait(FALSE);
+        kitchen_menu_close();
         coop_leave();
         return COOP_LEFT;
     }
