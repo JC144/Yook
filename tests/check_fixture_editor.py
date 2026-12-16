@@ -1,6 +1,8 @@
 """Paint in the browser, save to a temporary project and verify the generated atlas."""
 import argparse
+from base64 import b64decode
 from functools import partial
+from io import BytesIO
 import json
 from pathlib import Path
 import shutil
@@ -127,9 +129,19 @@ def round_trip(page, url, project):
     page.locator("#frames button").nth(3).click()
     assert page.locator("#restore").is_enabled()
     page.locator("#restore").click()
+    # Fail the final rename after the complete replacement has been staged.
+    path = project / OVERRIDES
+    before = path.read_bytes()
+    with patch.object(Path, "replace", autospec=True, side_effect=PermissionError("File locked")) as replace:
+        page.locator("#save").click()
+        page.locator("#error").filter(has_text="File locked").wait_for()
+        replace.assert_called_once_with(path.with_suffix(".pending"), path)
+    assert path.read_bytes() == before
+    assert not path.with_suffix(".pending").exists()
+    assert page.locator("#save").is_enabled()
     page.locator("#save").click()
     page.wait_for_function("document.querySelector('#save-state').textContent === 'All changes saved'")
-    assert "R.3.full" not in json.loads((project / OVERRIDES).read_text())
+    assert json.loads(path.read_text()) == {key: value for key, value in expected.items() if key != "R.3.full"}
     page.locator("#undo").click()
     page.locator("#save").click()
     page.wait_for_function("document.querySelector('#save-state').textContent === 'All changes saved'")
@@ -158,24 +170,61 @@ def check_atlas(project, samples):
                 assert atlas.getpixel(xy) == tuple(bytes.fromhex(color)), (code, stage, xy)
 
 
-def check_rom(rom, project):
-    from rom_support import Pad
+def native_previews(page, url, project):
+    # Use the same undecorated quay in both scenes. Market Hall replaces
+    # three portholes with a tile from below the visible background.
+    path = project / "story-editor/story.json"
+    story = json.loads(path.read_text(encoding="utf-8"))
+    lighthouse, market = story["restaurants"][2:]
+    lighthouse.update(wallSkin="original", wallVariations={})
+    market.pop("layout")
+    market.update(wallSkin="original", levels=[dict(lighthouse["levels"][0], slot=4)])
+    path.write_text(json.dumps(story), encoding="utf-8")
+    rules = json.loads((project / "story-editor/kitchens.json").read_text(encoding="utf-8"))
+    plan = "".join(rules["plans"]["quay"])
+    page.goto(url)
+    previews = {}
+    for index in (2, 3):
+        page.locator(".restaurant-row").nth(index).click()
+        tiles = page.locator(".cell").evaluate_all("""cells => cells.map(cell =>
+            cell.style.getPropertyValue("--tile").match(/base64,([A-Za-z0-9+/=]+)/)[1])""")
+        walls = {}
+        for i, code in enumerate(plan):
+            if code == "#":
+                with Image.open(BytesIO(b64decode(tiles[i]))) as tile:
+                    # PyBoy displays five bits per channel.
+                    walls[i] = tile.convert("RGB").point(lambda c: c & 248).tobytes()
+        previews[index] = walls
+    assert {i for i in previews[2] if previews[2][i] != previews[3][i]} == {62, 65, 68}
+    return previews
+
+
+def check_rom(rom, project, previews):
+    from rom_support import LEGACY_SAVE, Pad, main_menu
     from story_campaign import expanded_levels
     from check_wall_links import check_cabinets
     story = json.loads((project / "story-editor/story.json").read_text())
     rows = expanded_levels(story["restaurants"][0])[0]["layout"]
-    pad = Pad(rom)
-    try:
-        pad.frames(240)
-        pad.tap("start")
-        pad.frames(40)
-        for _ in range(3):
+    for index in (0, *previews):
+        pad = Pad(rom, save=BytesIO(LEGACY_SAVE) if index else None)
+        try:
+            main_menu(pad)
             pad.tap("a")
-        pad.frames(60)
-        with Image.open(project / "story-editor/worktops.png") as sheet:
-            check_cabinets(pad, sheet, rows, "fast_food")
-    finally:
-        pad.gb.stop(False)
+            for _ in range(index):
+                pad.tap("right")
+            pad.tap("a")
+            pad.tap("a")
+            pad.frames(60)
+            if index == 0:
+                with Image.open(project / "story-editor/worktops.png") as sheet:
+                    check_cabinets(pad, sheet, rows, "fast_food")
+                continue
+            for i, expected in previews[index].items():
+                x, y = i % 10 * 16, i // 10 * 16
+                assert pad.snap((x, y, x+16, y+16)) == expected, (rom, index, i)
+        finally:
+            pad.gb.stop(False)
+    print(f"{rom.name}: original Lighthouse and Market Hall walls match the browser preview.")
 
 
 if __name__ == "__main__":
@@ -187,8 +236,8 @@ if __name__ == "__main__":
         work = Path(tmp)
         project = work / "en"
         copy_sources(project, ROOT / "story-editor/story.json")
+        shutil.copytree(ROOT / "story-editor", project / "story-editor", dirs_exist_ok=True)
         (project / OVERRIDES).write_text("{}\n")
-        shutil.copytree(ROOT / "story-editor/sprites", project / "story-editor/sprites")
         handler = partial(story_editor.EditorFiles, directory=project)
         with patch.object(story_editor, "ROOT", project), story_editor.EditorServer(("127.0.0.1", 0), handler) as server:
             Thread(target=server.serve_forever, daemon=True).start()
@@ -198,6 +247,8 @@ if __name__ == "__main__":
                     url = f"http://127.0.0.1:{server.server_port}/story-editor/sprites/"
                     history_and_fill(browser.new_page(), url, project)
                     samples = round_trip(browser.new_page(), url, project)
+                    if args.rom:
+                        previews = native_previews(browser.new_page(), url + "../", project)
                     browser.close()
             finally:
                 server.shutdown()
@@ -206,7 +257,7 @@ if __name__ == "__main__":
             for lang in ("en", "fr"):
                 rom = build(lang, work, compiler(None), previews=True)
                 check_atlas(work / lang, samples)
-                check_rom(rom, work / lang)
+                check_rom(rom, work / lang, previews)
         else:
             subprocess.run([sys.executable, project / ".tools/draw_art.py", "--graphics-only"], check=True)
             check_atlas(project, samples)

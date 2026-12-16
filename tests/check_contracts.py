@@ -1,9 +1,10 @@
 """Fast checks of gameplay IDs, generated files, campaign fingerprints and GBVM routing."""
-from contextlib import redirect_stdout
-from unittest.mock import patch
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import Mock, patch
 from copy import deepcopy
 from io import StringIO
 from pathlib import Path
+import hashlib
 import re
 import json
 import subprocess
@@ -14,6 +15,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".tools"))
 import build_roms
 import check
+import check_link
 import rom_install
 from build_roms import ROOT, check_map, copy_sources, report_banks
 from localization import MENU_ALPHABET, load_catalog
@@ -162,18 +164,23 @@ _coop_tail c062"""
             output = Path(tmp) / "score.uge"
             cmd = [sys.executable, ROOT / ".tools/compose_yook.py", output]
             subprocess.run(cmd, check=True)
-            expected = (ROOT / "assets/music/deux_tabliers.uge").read_bytes()
-            self.assertEqual(output.read_bytes(), expected)
+            # The original composition is reproducible even after editing the live score in GB Studio.
+            expected = "39bfaabd74256290bdc2e5037e78e15ba183e5604adbd8d5693722485211d62f"
+            self.assertEqual(check.digest(output), expected)
             refused = subprocess.run(cmd, capture_output=True)
             self.assertNotEqual(refused.returncode, 0)
             self.assertIn(b"FileExistsError", refused.stderr)
-            self.assertEqual(output.read_bytes(), expected)
+            self.assertEqual(check.digest(output), expected)
 
 
-def write_cartridge(folder, lang, revision):
+def revision_digest(revision):
+    return hashlib.sha256(revision.encode()).hexdigest()
+
+
+def write_cartridge(folder, lang, revision, *, source=None):
     rom = folder / f"Yook-{lang}.gbc"
     rom.write_bytes(f"{lang}-{revision}".encode())
-    info = {"sha256": check.digest(rom), "source_sha256": f"source-{revision}"}
+    info = {"sha256": check.digest(rom), "source_sha256": source or revision_digest(revision)}
     rom.with_suffix(".checks.json").write_text(json.dumps(info))
     return rom
 
@@ -205,8 +212,129 @@ class Project(unittest.TestCase):
             suite.cartridges(Path(tmp), True, ready=False)
             with self.assertRaises(SystemExit):
                 suite.finish()
-        self.assertIn("10 skipped", report.getvalue())
-        self.assertIn("SKIPPED .tools/check_link.py", report.getvalue())
+        self.assertIn("12 skipped", report.getvalue())
+        for case in ("--virtual", "--loss", "--mismatch duration", "--mismatch order"):
+            self.assertRegex(report.getvalue(), rf"SKIPPED .tools/check_link.py .*{case} ")
+
+    def test_reused_roms(self):
+        def run(*options, error=None):
+            args = ["check.py", "roms", "--rom-dir", str(folder), *options]
+            report = StringIO()
+            with patch.object(sys, "argv", args), patch.object(subprocess, "run") as child, \
+                    redirect_stdout(report), redirect_stderr(report):
+                if error:
+                    with self.assertRaises(SystemExit) as stopped:
+                        check.main()
+                    self.assertEqual(stopped.exception.code, 2)
+                    child.assert_not_called()
+                    self.assertIn(error, report.getvalue())
+                else:
+                    check.main()
+                    self.assertIn("--virtual", child.call_args.args[0])
+                return report.getvalue()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            snapshot = folder / "snapshot"
+            copy_sources(snapshot, EDITOR / "story.json")
+            current = build_roms.source_digest(snapshot)
+            for lang in ("fr", "en"):
+                write_cartridge(folder, lang, "A", source=current)
+            self.assertIn(f"match current sources ({current})", run())
+
+            old = revision_digest("B")
+            select = ("--historical-source", old)
+            en = write_cartridge(folder, "en", "B")
+            run(error="different sources")
+            run(*select, error="different sources")
+            write_cartridge(folder, "fr", "B")
+            report = run(error="Stale FR/EN ROMs")
+            self.assertIn(current, report)
+            self.assertIn(f"--historical-source {old}", report)
+            run("--historical-source", current, error="does not match")
+            self.assertIn("Testing historical", run(*select))
+
+            # Even the second cartridge must be checked before starting the first.
+            sidecar = en.with_suffix(".checks.json")
+            sidecar.write_bytes((folder / "Yook-fr.checks.json").read_bytes())
+            run(*select, error="Yook-en.gbc changed")
+            sidecar.write_text("{}")
+            run(*select, error="source_sha256")
+            sidecar.write_text("{")
+            run(error="Yook-en.checks.json")
+            sidecar.unlink()
+            run(error="Yook-en.checks.json")
+
+    def test_link_diagnostics(self):
+        games = {"host": Mock(), "guest": Mock()}
+        games["host"].poll.return_value = None
+        games["guest"].poll.return_value = 0
+        last = {}
+        source = Mock()
+        # A split serial message followed by a clock message.
+        source.recv.side_effect = [bytes([104, 0x59]), bytes(6) + bytes([106]) + bytes(7), b""]
+        with patch.object(check_link.time, "monotonic", return_value=15):
+            check_link.relay(source, Mock(), False, last, "host")
+        report = StringIO()
+        with patch.object(check_link.time, "monotonic", return_value=90), redirect_stdout(report):
+            with self.assertRaises(TimeoutError):
+                check_link.wait_for_games(games, 90)
+            check_link.report_link("duration mismatch", 10, games, last)
+        self.assertIn("duration mismatch elapsed=80.000s", report.getvalue())
+        self.assertIn("host running, last transfer sent: #1 at 5.000s (75.000s ago) 68 59", report.getvalue())
+        self.assertIn("guest exit=0, last transfer sent: none", report.getvalue())
+        games["guest"].poll.return_value = 7
+        with self.assertRaisesRegex(RuntimeError, "guest exited with status 7"):
+            check_link.wait_for_games(games, 0)
+
+    def test_link_startup_timeout(self):
+        report = StringIO()
+        host, guest = Mock(), Mock()
+        host.poll.return_value = None
+        guest.poll.return_value = 3
+        host.kill.side_effect = lambda: self.assertIn("host running", report.getvalue())
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(report), \
+                patch.object(subprocess, "Popen", side_effect=[host, guest]), \
+                patch.object(check_link.socket, "socket") as create:
+            create.return_value.__enter__.return_value.accept.side_effect = TimeoutError
+            with self.assertRaises(TimeoutError):
+                check_link.linked_game(Path("fr.gbc"), Path(tmp), faults=True)
+        self.assertIn("loss + stale packet", report.getvalue())
+        self.assertIn("guest exit=3, last transfer sent: none", report.getvalue())
+        host.kill.assert_called_once()
+        guest.kill.assert_not_called()
+        for game in (host, guest):
+            game.wait.assert_called_once()
+
+    def test_link_release_gate(self):
+        # A timed-out child exits nonzero. A missing guest only produces skips.
+        for missing_guest in (False, True):
+            def run(command, **kwargs):
+                if "--output" in command:
+                    write_cartridge(Path(command[-1]), "fr", "A")
+                    if not missing_guest:
+                        write_cartridge(Path(command[-1]), "en", "A")
+                if "--loss" in command:
+                    raise subprocess.CalledProcessError(1, command)
+
+            report = StringIO()
+            with self.subTest(missing_guest=missing_guest), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(check, "ROOT", Path(tmp)), patch.object(check, "publish") as publish, \
+                    patch.object(sys, "argv", ["check.py", "release"]), \
+                    patch.object(subprocess, "check_output", return_value="revision"), \
+                    patch.object(subprocess, "run", run), redirect_stdout(report), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit) as stopped:
+                    check.main()
+                self.assertEqual(stopped.exception.code, 1)
+                publish.assert_not_called()
+                summary = report.getvalue()
+                if missing_guest:
+                    self.assertIn("0 failed, 6 skipped", summary)
+                else:
+                    self.assertIn("1 failed, 0 skipped", summary)
+                    self.assertRegex(summary, r"FAILED .tools/check_link.py .*--loss")
+                for change in ("duration", "order"):
+                    self.assertRegex(summary, rf"PASSED .tools/check_link.py .*--mismatch {change}")
 
     def assert_pair(self, output, revision):
         self.assertFalse((output / rom_install.PENDING).exists())
@@ -216,7 +344,7 @@ class Project(unittest.TestCase):
             self.assertEqual(rom.read_bytes(), f"{lang}-{revision}".encode())
             hashes[rom.name] = check.digest(rom)
             self.assertEqual(read(rom.with_suffix(".checks.json")),
-                             {"sha256": hashes[rom.name], "source_sha256": f"source-{revision}"})
+                             {"sha256": hashes[rom.name], "source_sha256": revision_digest(revision)})
         return hashes
 
     def test_release(self):
@@ -250,7 +378,7 @@ class Project(unittest.TestCase):
                 hashes = self.assert_pair(output, revision)
                 self.assertEqual(read(output / "release.json"), dict(
                     commit=revision, working_tree_changes=revision == "A",
-                    source_sha256=f"source-{revision}", sha256=hashes))
+                    source_sha256=revision_digest(revision), sha256=hashes))
                 for suffix in (".gbc", ".checks.json"):
                     self.assertEqual(test.with_suffix(suffix).read_bytes(),
                                      (output / ("Yook-fr" + suffix)).read_bytes())

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 
+import build_roms
 import rom_install
 from localization import ROOT, LANGUAGES
 
@@ -20,7 +21,7 @@ class Checks:
     def __init__(self):
         self.failed = []
         self.skipped = []
-        self.passed = 0
+        self.passed = []
 
     def run(self, script, *args, skip=None):
         label = " ".join([script, *map(str, args)])
@@ -34,7 +35,7 @@ class Checks:
             print(error, file=sys.stderr)
             self.failed.append(label)
             return False
-        self.passed += 1
+        self.passed.append(label)
         return True
 
     def cartridges(self, folder, bgb, ready):
@@ -52,10 +53,22 @@ class Checks:
         reason = next(iter(missing.values()), None)
         self.run(".tools/check_link.py", fr, "--guest-rom", en, "--virtual", skip=reason)
         if bgb:
-            self.run(".tools/check_link.py", fr, "--guest-rom", en, "--loss", "--incompatible", skip=reason)
+            self.bgb_link(fr, en, missing=missing)
+
+    def bgb_link(self, host, guest, *, loss=True, missing=None):
+        # A failed replay or guest build must not hide either of the other cases.
+        missing = missing or {}
+        args = ["--guest-rom", guest] if guest else []
+        if loss:
+            args.append("--loss")
+        self.run(".tools/check_link.py", host, *args, skip=missing.get(host) or missing.get(guest))
+        for change in ("duration", "order"):
+            self.run(".tools/check_link.py", host, "--mismatch", change, skip=missing.get(host))
 
     def finish(self):
-        print(f"{self.passed} passed, {len(self.failed)} failed, {len(self.skipped)} skipped")
+        print(f"{len(self.passed)} passed, {len(self.failed)} failed, {len(self.skipped)} skipped")
+        for label in self.passed:
+            print("PASSED", label)
         for label in self.failed:
             print("FAILED", label)
         for label in self.skipped:
@@ -66,6 +79,26 @@ class Checks:
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_rom_pair(folder, historical_source):
+    _, _, source = rom_install.read_pair(folder)
+    # Hash the same inputs as build(), before either language generates assets.
+    with tempfile.TemporaryDirectory() as tmp:
+        snapshot = Path(tmp) / "source"
+        build_roms.copy_sources(snapshot, ROOT / "story-editor/story.json")
+        current = build_roms.source_digest(snapshot)
+
+    if historical_source is not None and historical_source != source:
+        raise ValueError(f"--historical-source {historical_source} does not match FR/EN source {source}")
+    if source == current:
+        print(f"FR/EN ROMs match current sources ({current})", flush=True)
+    elif historical_source is None:
+        raise ValueError(f"Stale FR/EN ROMs (source {source}, current {current}). "
+                         f"Rebuild with build_roms.py or select this historical pair explicitly "
+                         f"with --historical-source {source}.")
+    else:
+        print(f"Testing historical FR/EN ROMs (source {source}, current {current})", flush=True)
 
 
 def copy_once(source, target):
@@ -109,14 +142,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=["quick", "roms", "bgb", "all", "release"], default="quick", nargs="?")
     parser.add_argument("--rom-dir", type=Path, help="reuse a pair of existing cartridges and their .checks.json files")
+    parser.add_argument("--historical-source", metavar="SHA256",
+                        help="select an older --rom-dir pair by its shared source_sha256")
     args = parser.parse_args()
     release = args.suite == "release"
     if release and args.rom_dir:
         parser.error("release always builds a fresh pair")
+    if args.historical_source is not None and not args.rom_dir:
+        parser.error("--historical-source requires --rom-dir")
     if release:
         rom_install.recover(ROOT / "build/rom")
-    if args.rom_dir and (args.rom_dir / rom_install.PENDING).exists():
-        parser.error(f"Interrupted update. Run python .tools/rom_install.py \"{args.rom_dir}\" first.")
+    if args.rom_dir:
+        if (args.rom_dir / rom_install.PENDING).exists():
+            parser.error(f"Interrupted update. Run python .tools/rom_install.py \"{args.rom_dir}\" first.")
+        try:
+            check_rom_pair(args.rom_dir, args.historical_source)
+        except (OSError, ValueError) as error:
+            parser.error(f"--rom-dir {args.rom_dir}: {error}")
     checks = Checks()
     checks.run("tests/check_contracts.py")
     if args.suite == "quick":

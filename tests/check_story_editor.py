@@ -39,6 +39,69 @@ def storage_only(page, url):
     page.close()
 
 
+def hold_draft_lock(page):
+    page.evaluate("""() => new Promise(ready => {
+        navigator.locks.request("yook.story-editor.v1", () => new Promise(release => {
+            window.releaseDraft = release;
+            ready();
+        }));
+    })""")
+
+
+def interrupted_drafts(context, url):
+    tab, other = context.new_page(), context.new_page()
+    tab.on("dialog", lambda dialog: dialog.accept())  # Leave with an outstanding save.
+    tab.goto(url)
+    tab.locator("#seconds").fill("117")
+    tab.locator("#saved").filter(has_text="Saved locally").wait_for()
+    other.goto(url)
+    other.locator("#workspace").wait_for()
+
+    # Keep the lock in another document across navigation. The reloaded tab
+    # must replay the queued edit before opening the shared draft.
+    hold_draft_lock(other)
+    tab.locator("#seconds").fill("119")
+    queued = """async () => (await navigator.locks.query()).pending.some(
+        lock => lock.name === "yook.story-editor.v1")"""
+    tab.wait_for_function(queued)
+    tab.reload()
+    tab.wait_for_function(queued)
+    other.evaluate("releaseDraft()")
+    tab.locator("#workspace").wait_for()
+    assert tab.locator("#seconds").input_value() == "119"
+    assert tab.evaluate("sessionStorage.getItem('yook.story-editor.v1.pending')") is None
+
+    # Fail the shared write in this document only. The stored revision stays
+    # readable and another tab can edit it before this tab retries on reload.
+    original = tab.evaluate("localStorage.getItem('yook.story-editor.v1')")
+    tab.evaluate("""() => {
+        const put = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, value) {
+            if (this === localStorage && key === "yook.story-editor.v1")
+                throw new DOMException("Storage full", "QuotaExceededError");
+            return put.call(this, key, value);
+        };
+    }""")
+    tab.locator("#seconds").fill("121")
+    tab.locator("#saved").filter(has_text="Local save unavailable").wait_for()
+    assert "Export" in tab.locator("#notice").inner_text()
+    assert other.evaluate("localStorage.getItem('yook.story-editor.v1')") == original
+    other.reload()
+    other.locator("#workspace").wait_for()
+    assert other.locator("#seconds").input_value() == "119"
+    other.locator("#seconds").fill("123")
+    other.locator("#saved").filter(has_text="Saved locally").wait_for()
+    tab.reload()
+    tab.locator("#restore-copy").wait_for()
+    assert tab.locator("#seconds").input_value() == "123"
+    assert tab.locator("#copy-list option").count() == 1
+    tab.locator("#restore-copy").click()
+    assert tab.locator("#seconds").input_value() == "121"
+    tab.locator("#restore-draft").click()
+    assert tab.locator("#seconds").input_value() == "123"
+    context.close()
+
+
 def two_tabs(context, url):
     a, b = context.new_page(), context.new_page()
     for tab in (a, b):
@@ -57,12 +120,7 @@ def two_tabs(context, url):
     assert b.locator("#seconds").input_value() == "125"
     b.locator(".level-row").first.click()
     # Hold the origin lock so both tabs queue writes on the same revision.
-    a.evaluate("""() => new Promise(ready => {
-        navigator.locks.request("yook.story-editor.v1", () => new Promise(release => {
-            window.releaseDraft = release;
-            ready();
-        }));
-    })""")
+    hold_draft_lock(a)
     a.locator("#seconds").fill("119")
     b.locator("#seconds").fill("121")
     a.evaluate("releaseDraft()")
@@ -473,6 +531,7 @@ if __name__ == "__main__":
                 browser = pw.chromium.launch(channel=args.channel)
                 url = f"http://127.0.0.1:{server.server_port}/story-editor/"
                 storage_only(browser.new_page(), url)
+                interrupted_drafts(browser.new_context(), url)
                 two_tabs(browser.new_context(), url)
                 reorder(browser.new_page(), url, Path(tmp))
                 round_trip(browser.new_page(), url, Path(tmp))

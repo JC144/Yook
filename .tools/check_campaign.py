@@ -127,6 +127,42 @@ def check_saved_levels(p, expected):
     p.tap("b")
 
 
+def check_six_level_migration(rom):
+    # Released GB Studio save (0x85F1669D). The word at A00B packs
+    # Lighthouse 1/2/3 and Market Hall 2/3/1, with four unrelated high bits.
+    save = bytearray(32768)
+    save[:4] = bytes.fromhex("9d 66 f1 85")
+    save[11:13] = bytes.fromhex("b9 f7")
+    p = Pad(rom, save=BytesIO(save))
+    main_menu(p)
+    p.tap("a")
+    check_locked_restaurants(p)
+    p.tap("a")
+    medals(p, CARD_STARS_Y, 0)
+    play(p, "BVBVB", 110, expected=3)
+    updated = battery_after(p).getvalue()
+    assert updated[:20] == b"YOK3\x39\x1e\x03" + bytes(13)
+
+    # Unlock the original two restaurants through normal play. Only the
+    # Lighthouse challenges still match their original medal owners.
+    p = Pad(rom, save=BytesIO(updated))
+    main_menu(p)
+    p.tap("a")
+    p.tap("a")
+    medals(p, CARD_STARS_Y, 3)
+    p.tap("right")
+    play(p, "VBBVVB", 125, remaining=10, expected=1)
+    play(p, "BBVBVVBB", 145, remaining=10, expected=1)
+    for orders, duration in (("PWPWP", 75), ("WPWWPW", 85), ("PWWPPWPW", 100)):
+        play(p, orders, duration, expected=3)
+    p = cold_boot(p, rom)
+    try:
+        check_saved_levels(p, [(3,1,1), (3,3,3), (1,2,3), (0,0,0)])
+    finally:
+        p.gb.stop(False)
+    print("Six-level GB Studio medals migrated and verified after a cold boot.")
+
+
 def check_medal_migration(rom):
     # A v2 save with one missing award. Earning it migrates the previously
     # untagged slots without touching the old music preference or workshop.
@@ -316,6 +352,7 @@ if __name__ == "__main__":
     parser.add_argument("rom", type=Path)
     rom = parser.parse_args().rom
     navigation(rom)
+    check_six_level_migration(rom)
     pad = Pad(rom, save=BytesIO(LEGACY_SAVE))
     main_menu(pad)
     check_saved_levels(pad, LEGACY_STARS)

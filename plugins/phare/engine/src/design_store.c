@@ -62,7 +62,8 @@ static UBYTE valid_library(volatile UBYTE *data, UBYTE stride) {
             if (c != ' ' && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9')) return FALSE;
         }
         if (!n || n > NAME_LENGTH || d->published > 1 || d->stars > 3 ||
-            !d->level.seconds || d->level.count > sizeof(d->level.orders) ||
+            !d->level.three_stars || d->level.three_stars > d->level.two_stars ||
+            d->level.two_stars > d->level.seconds || d->level.count > sizeof(d->level.orders) ||
             d->recipes >= (1u << DISH_COUNT)) return FALSE;
         if (stride == sizeof(kitchen_design_t) &&
             (d->cabinet >= 4 || d->floor >= 4 || d->wall > 4)) return FALSE;

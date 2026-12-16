@@ -84,9 +84,11 @@ python tests/check_music.py build/candidate/Yook-en.gbc
 python .tools/check_link.py build/candidate/Yook-fr.gbc --guest-rom build/candidate/Yook-en.gbc --virtual
 ```
 
-- Omit `--bgb` from the service check for PyBoy alone. Replace `--virtual` with `--loss` in the Link check to exercise packet loss in BGB.
+- Omit `--bgb` from the service check for PyBoy alone. Replace `--virtual` with `--loss` in the Link check for packet loss and stale packets, or with `--loss --incompatible` for all three BGB cases.
+- To rerun one campaign mismatch, use `python .tools/check_link.py build/candidate/Yook-fr.gbc --mismatch duration` or change `duration` to `order`. Each builds its own English guest. On timeout, keep the output showing elapsed time, both process states and the last serial transfer in each direction.
 - For browser tests, install Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Run `python tests/check_story_editor.py` or `python tests/check_fixture_editor.py` independently. Add `--rom` to the fixture test for cartridge coverage. Launch either editor with `--no-browser` for automation.
-- To test existing ROMs, append `--rom-dir build/candidate` to `roms`, `bgb` or `all`. Keep each ROM beside its matching `.checks.json`, which supplies the hash and linker symbols. Rebuild after input changes. The clean-build comparison uses the current contents of paths listed by `git ls-files`, so it omits untracked sources.
+- To test existing ROMs, append `--rom-dir build/candidate` to `roms`, `bgb` or `all`. Keep each ROM beside its matching `.checks.json`, which supplies the hashes and linker symbols. The runner checks both ROM hashes and compares their shared `source_sha256` with the current build inputs before starting any tests.
+- Rebuild after input changes. To test a historical pair deliberately, add `--historical-source SHA256` using the full source hash printed by the runner. Both ROMs must still match their sidecars and share that source hash. The clean-build comparison uses the current contents of paths listed by `git ls-files`, so it omits untracked sources.
 - [build_roms.py](.tools/build_roms.py) checks ROM banks, linker sections, the cartridge checksum and a minimum 240-byte gap between static WRAM and the stack top. [rom_support.py](.tools/rom_support.py) requires 32 untouched bytes below the stack in tested paths. The probe begins at title initialization and cannot establish worst-case hardware usage.
 - For manual testing with all 36 stars, `python .tools/build_roms.py --test-pair build/playtest` adds a French ROM and a copy of the [complete save](tests/saves/Yook.sav) in a new directory. This option requires the project campaign.
 

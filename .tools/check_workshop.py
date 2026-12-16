@@ -368,6 +368,43 @@ def test_plans(rom):
     print("Shared valid and unfinished kitchen corpus verified on cartridge.")
 
 
+def legacy_quay(name):
+    # Frozen v1 library with one published, rated kitchen in physical slot 3.
+    data = bytearray(9 + 8*98)
+    data[:2] = bytes([1, 3])
+    start = 9+3*98
+    data[start:start+98] = (name.encode().ljust(13,b"\0") + "".join(layout("quay")).encode() +
+                            bytes([120,80,100,2,5,6,0,0,0,0,0,0,3,1,3]))
+    return data
+
+
+def test_revision_times(rom):
+    for version, base, slot in ((1, 0x100, 9+3*98), (2, 0x900, 9)):
+        def library(name):
+            return legacy_quay(name) if version == 1 else truck_data(name=name, stars=3)
+
+        old = revision(library("OLD"), 3, version)
+        for times, expected in [
+                ((120, 0, 100), "OLD"), ((120, 80, 0), "OLD"),
+                ((120, 81, 80), "OLD"), ((120, 80, 121), "OLD"),
+                ((120, 121, 121), "OLD"), ((120, 90, 90), "NEW"),
+                ((1, 1, 1), "NEW"), ((255, 251, 255), "NEW")]:
+            data = library("NEW")
+            data[slot+83:slot+86] = bytes(times)
+            pair = old + revision(data, 4, version)
+            save = bytearray(32768)
+            save[base:base+len(pair)] = pair
+            p = Editor(rom, save=BytesIO(save))
+            try:
+                p.boot()
+                p.expect_title(expected)
+            except AssertionError as error:
+                raise AssertionError((version, times, expected)) from error
+            finally:
+                p.gb.stop(False)
+    print("Both workshop formats reject invalid thresholds and accept equal and off-slider times.")
+
+
 def test_revisions(rom):
     old = revision(truck_data(name="OLD", stars=2), 255)
     new = revision(truck_data(name="NEW", stars=3), 0)
@@ -418,12 +455,7 @@ def test_published_selection(rom):
 
 
 def test_legacy_appearance(rom):
-    # A v1 library with one published, rated kitchen in physical slot 3.
-    data = bytearray(9 + 8*98)
-    data[:2] = bytes([1, 3])
-    start = 9+3*98
-    data[start:start+98] = (b"OLD QUAY".ljust(13,b"\0") + "".join(layout("quay")).encode() +
-                            bytes([120,80,100,2,5,6,0,0,0,0,0,0,3,1,3]))
+    data = legacy_quay("OLD QUAY")
     record = revision(data, 17, version=1)
     save = bytearray(32768)
     save[256:256+len(record)] = record
@@ -518,6 +550,7 @@ if __name__=="__main__":
     rom=parser.parse_args().rom
     test_ticket_swap(rom)
     test_revisions(rom)
+    test_revision_times(rom)
     test_plans(rom)
     test_plan_previews(rom)
     test_soup_animation(rom)

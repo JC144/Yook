@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 
 from localization import LANGUAGES
 
@@ -15,19 +16,27 @@ PENDING = ".yook-pending"
 
 
 def read_pair(folder):
-    """Validate the exact bytes that will be installed, including both sidecars."""
+    """Validate both cartridges and their sidecars before installation or reuse."""
     files = {name: (folder / name).read_bytes() for name in PAIR}
-    hashes, sources = {}, set()
+    hashes, sources = {}, {}
     for lang in LANGUAGES:
         name = f"Yook-{lang}.gbc"
-        info = json.loads(files[f"Yook-{lang}.checks.json"])
+        sidecar = f"Yook-{lang}.checks.json"
+        try:
+            info = json.loads(files[sidecar])
+        except ValueError as error:
+            raise ValueError(f"{folder / sidecar}: {error}") from error
+        source = info.get("source_sha256") if isinstance(info, dict) else None
+        if not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{64}", source):
+            raise ValueError(f"{folder / sidecar}: missing or invalid source_sha256")
         hashes[name] = hashlib.sha256(files[name]).hexdigest()
-        if hashes[name] != info["sha256"]:
-            raise ValueError(f"{folder / name} changed during checks")
-        sources.add(info["source_sha256"])
-    if len(sources) != 1:
-        raise ValueError("Cartridges built from different sources")
-    return files, hashes, sources.pop()
+        if hashes[name] != info.get("sha256"):
+            raise ValueError(f"{folder / name} changed or does not match the sha256 in {sidecar}")
+        sources[lang] = source
+    if len(set(sources.values())) != 1:
+        detail = ", ".join(f"{lang}={source}" for lang, source in sources.items())
+        raise ValueError(f"Cartridges built from different sources: {detail}")
+    return files, hashes, sources[LANGUAGES[0]]
 
 
 def test_files(files):

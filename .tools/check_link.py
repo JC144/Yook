@@ -14,6 +14,7 @@ import time
 
 from PIL import Image
 from build_roms import build, compiler, copy_sources
+from check import Checks
 from rom_support import (BGB_MASK, CATALOG, COMPLETE_SAVE, HUD_TEXT_Y, ROOT, Editor,
                          assert_title, battery_after, read_digit)
 from story_campaign import EDITOR, read
@@ -270,7 +271,14 @@ def movie(role):
     return frames
 
 
-def relay(source, target, inject):
+def shutdown_link(sock, how=socket.SHUT_RDWR):
+    try:
+        sock.shutdown(how)
+    except OSError:
+        pass  # The peer may already have disconnected.
+
+
+def relay(source, target, inject, last, role):
     # BGB link protocol 1.4 uses eight-byte TCP messages. Preserve its clocks
     # and acknowledgements, damaging only the emulated cable's data byte.
     buffered = bytearray()
@@ -285,6 +293,8 @@ def relay(source, target, inject):
             for i in range(0, end, 8):
                 if buffered[i] in (104, 105):
                     count += 1
+                    # Publish a complete observation before any fault injection.
+                    last[role] = (time.monotonic(), count, bytes(buffered[i:i+8]))
                     if inject and old_pad is None:
                         window.append(buffered[i+1])
                         candidate = bytes(window)
@@ -302,62 +312,109 @@ def relay(source, target, inject):
     except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
         pass
     finally:
-        try:
-            target.shutdown(socket.SHUT_WR)
-        except OSError:
-            pass
+        shutdown_link(target, socket.SHUT_WR)
     return replayed
 
 
-def linked_game(rom, directory, faults=False, guest_rom=None, *, mismatch=False):
+def report_link(scenario, started, games, last):
+    last = last.copy()  # The relay threads are still running.
+    now = time.monotonic()
+    lines = [f"BGB Link {scenario} elapsed={now-started:.3f}s"]
+    for role in ("host", "guest"):
+        game = games.get(role)
+        status = "not started"
+        if game is not None:
+            code = game.poll()
+            status = "running" if code is None else f"exit={code}"
+        transfer = last.get(role)
+        detail = "none"
+        if transfer:
+            when, count, packet = transfer
+            detail = f"#{count} at {when-started:.3f}s ({now-when:.3f}s ago) {packet.hex(' ')}"
+        lines.append(f"  {role} {status}, last transfer sent: {detail}")
+    print("\n".join(lines), flush=True)
+
+
+def stop_game(game):
+    if game.poll() is None:
+        game.kill()
+    game.wait()
+
+
+def wait_for_games(games, deadline):
+    # Watch both ends against one deadline. A guest crash can strand the host.
+    while True:
+        running = False
+        for role, game in games.items():
+            status = game.poll()
+            if status is None:
+                running = True
+            elif status:
+                raise RuntimeError(f"BGB {role} exited with status {status}")
+        if not running:
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("BGB Link replay timed out")
+        time.sleep(min(0.05, remaining))
+
+
+def connect_host(port, deadline):
+    # BGB may still be opening its listener when the guest connects.
+    while True:
+        try:
+            return socket.create_connection(("127.0.0.1", port), timeout=1)
+        except (ConnectionRefusedError, socket.timeout):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
+
+
+def linked_game(rom, directory, faults=False, guest_rom=None, *, mismatch=None, timeout=80):
+    scenario = "loss + stale packet" if faults else "delivery"
+    if mismatch:
+        scenario = f"{mismatch} mismatch"
+    games, last = {}, {}
+    started = time.monotonic()
+    # Observe the serial transfers even on runs without fault injection.
     with ExitStack() as stack:
-        sockets, games = [], []
         proxy = stack.enter_context(socket.socket())
         proxy.bind(("127.0.0.1", 0))
         proxy.listen(1)
-        proxy.settimeout(10)
+        proxy.settimeout(min(10, timeout))
         with socket.socket() as available:
             available.bind(("127.0.0.1", 0))
             host_port = available.getsockname()[1]
-        for role, option, port in (("host", "-listen", host_port),
-                                   ("guest", "-connect", proxy.getsockname()[1] if faults else host_port)):
-            demo = directory / (role + ".dem")
-            demo.write_bytes(movie(role)[:600] if mismatch else movie(role))
-            cartridge = guest_rom if role == "guest" and guest_rom else rom
-            games.append(subprocess.Popen([
-                str(ROOT / ".tools/bgb/bgb.exe"), "-headless", "-nobatt",
-                "-rom", str(cartridge.resolve()), option, "127.0.0.1:" + str(port), "-demoplay", str(demo),
-                "-screenonexit", str(directory / (role + ".bmp")),
-            ]))
-            stack.callback(games[-1].kill)
-        if faults:
+        try:
+            for role, option, port in (("host", "-listen", host_port),
+                                       ("guest", "-connect", proxy.getsockname()[1])):
+                demo = directory / (role + ".dem")
+                demo.write_bytes(movie(role)[:600] if mismatch else movie(role))
+                cartridge = guest_rom if role == "guest" and guest_rom else rom
+                games[role] = subprocess.Popen([
+                    str(ROOT / ".tools/bgb/bgb.exe"), "-headless", "-nobatt",
+                    "-rom", str(cartridge.resolve()), option, "127.0.0.1:" + str(port), "-demoplay", str(demo),
+                    "-screenonexit", str(directory / (role + ".bmp")),
+                ])
+                stack.callback(stop_game, games[role])
             guest = stack.enter_context(proxy.accept()[0])
-            for attempt in range(50):
-                try:
-                    host = stack.enter_context(socket.create_connection(("127.0.0.1", host_port)))
-                    break
-                except ConnectionRefusedError:
-                    if attempt == 49:
-                        raise
-                    time.sleep(0.02)
-            sockets = [host, guest]
-            for sock in sockets:
+            connect_by = min(started + timeout, time.monotonic() + 10)
+            host = stack.enter_context(connect_host(host_port, connect_by))
+            host.settimeout(None)
+            pool = stack.enter_context(ThreadPoolExecutor(2))
+            for sock in (host, guest):
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        with ThreadPoolExecutor(2) as pool:
-            transfers = [pool.submit(relay, sockets[i], sockets[1-i], i == 1)
-                         for i in range(len(sockets))]
-            try:
-                for game in games:
-                    status = game.wait(timeout=80)
-                    assert status == 0
-            finally:
-                for game in games:
-                    if game.poll() is None:
-                        game.kill()
-                        game.wait()
-            replayed = [transfer.result() for transfer in transfers]
-            if faults:
-                assert replayed == [0, 12], "loss burst and stale packet were not exercised"
+                # Unblock both relay threads before the pool waits for them.
+                stack.callback(shutdown_link, sock)
+            outgoing = pool.submit(relay, host, guest, False, last, "host")
+            incoming = pool.submit(relay, guest, host, faults, last, "guest")
+            wait_for_games(games, started + timeout)
+        finally:
+            report_link(scenario, started, games, last)
+
+    replayed = [outgoing.result(), incoming.result()]
+    if faults:
+        assert replayed == [0, 12], "loss burst and stale packet were not exercised"
 
     if mismatch:
         for role, cartridge in (("host", rom), ("guest", guest_rom)):
@@ -377,31 +434,38 @@ def linked_game(rom, directory, faults=False, guest_rom=None, *, mismatch=False)
     print("BGB Link: J1 cooked, J2 served, both have 1/5 deliveries. Clocks:", clocks)
 
 
-def incompatible_games(rom):
-    for change in ("duration", "order"):
-        with tempfile.TemporaryDirectory() as tmp:
-            work = Path(tmp)
-            story = read(EDITOR / "story.json")
-            truck = story["restaurants"][1]["levels"]
-            if change == "duration":
-                truck[0]["seconds"] += 20
-            else:
-                truck.reverse()
-            path = work / "changed.json"
-            path.write_text(json.dumps(story), encoding="utf-8")
-            copy_sources(work / "en", path)
-            guest = build("en", work, compiler(None))
-            linked_game(rom, work, guest_rom=guest, mismatch=True)
+def incompatible_guest(work, change):
+    story = read(EDITOR / "story.json")
+    truck = story["restaurants"][1]["levels"]
+    if change == "duration":
+        truck[0]["seconds"] += 20
+    else:
+        truck.reverse()
+    path = work / "changed.json"
+    path.write_text(json.dumps(story), encoding="utf-8")
+    copy_sources(work / "en", path)
+    return build("en", work, compiler(None))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
-    parser.add_argument("--loss", action="store_true", help="inject one-way loss and corrupt bytes")
-    parser.add_argument("--virtual", action="store_true", help="only run the complete PyBoy session")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--loss", action="store_true", help="inject one-way loss and replay a stale packet")
+    mode.add_argument("--virtual", action="store_true", help="only run the complete PyBoy session")
+    mode.add_argument("--mismatch", choices=("duration", "order"), help="build and test one incompatible guest")
     parser.add_argument("--guest-rom", type=Path, help="use a second cartridge for player 2")
     parser.add_argument("--incompatible", action="store_true", help="also build a reordered and a retimed guest")
     args = parser.parse_args()
+    if args.incompatible:
+        if args.virtual or args.mismatch:
+            parser.error("--incompatible runs the BGB delivery and both mismatches")
+        checks = Checks()
+        checks.bgb_link(args.rom.resolve(), args.guest_rom and args.guest_rom.resolve(), loss=args.loss)
+        checks.finish()
+        raise SystemExit(0)
+    if args.mismatch and args.guest_rom:
+        parser.error("--mismatch builds its own guest")
     level_access(args.rom)
     if args.guest_rom:
         level_access(args.guest_rom)
@@ -409,6 +473,6 @@ if __name__ == "__main__":
         full_service(args.rom, args.guest_rom or args.rom)
         raise SystemExit(0)
     with tempfile.TemporaryDirectory() as output:
-        linked_game(args.rom, Path(output), args.loss, args.guest_rom)
-    if args.incompatible:
-        incompatible_games(args.rom)
+        work = Path(output)
+        guest = incompatible_guest(work, args.mismatch) if args.mismatch else args.guest_rom
+        linked_game(args.rom, work, args.loss, guest, mismatch=args.mismatch)
