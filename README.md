@@ -160,7 +160,7 @@ See [AGENTS.md](AGENTS.md) for a guide to the code, asset generation, tests and 
 
 ## Publish the website
 
-Under **Settings → Pages → Build and deployment**, set [Source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) to **GitHub Actions**. The [Yook Pages workflow](.github/workflows/pages.yml) builds, tests and publishes the site on a push to `main`. You can also run it from **Actions → Yook Pages → Run workflow** on `main`.
+Under **Settings → Pages → Build and deployment**, set [Source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) to **GitHub Actions**. The [Yook Pages workflow](.github/workflows/pages.yml) assembles and publishes the site on a push to `main`. You can also run it from **Actions → Yook Pages → Run workflow** on `main`. Game builds and tests run locally.
 
 The site includes the home page, the booklet at `docs/` and both editors under `story-editor/`. It works at the domain root or under a project path such as `/Yook/`. Only the generated site is published. Visitors need no local server or build tools.
 
