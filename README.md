@@ -17,6 +17,7 @@ Run the kitchen solo or share it with a friend over a Link Cable. The game comes
 3. [Build the game](#build-the-game) 
 4. [Play together](#play-together) 
 5. [Make a kitchen](#make-a-kitchen) 
+6. [License and contributions](#license-and-contributions)
 
 Open `docs/manual.html` in a browser to read the illustrated booklet offline in English or French. Choose **Print** for individual pages or a foldable booklet.
 
@@ -151,3 +152,13 @@ Open `build/candidate/Yook-en.gbc` for English or `build/candidate/Yook-fr.gbc` 
 If the CLI is installed elsewhere, use `python .tools/build_roms.py --cli "path/to/gb-studio-cli.js"`. You can also open [Yook.gbsproj](Yook.gbsproj) in **GB Studio 4.3.2** to explore the scenes and export the French version.
 
 See [AGENTS.md](AGENTS.md) for a guide to the code, asset generation, tests and local releases.
+
+## License and contributions
+
+Copyright © 2026 JC144 and Yook contributors.
+
+Yook's original code is available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You can use, modify and share the code for noncommercial purposes. When sharing it, include the license or its [official URL](https://polyformproject.org/licenses/noncommercial/1.0.0) and any required notices. Commercial uses outside the license, such as selling cartridges containing Yook's code, require separate permission from the rights holders.
+
+The license covers the game code, GB Studio scripts, editors, tools and tests. It grants no rights to the artwork, music, level designs, text or other non-code assets. [Third-party components](THIRD_PARTY_NOTICES.md) keep their own licenses.
+
+**Code contributions are welcome.** Fork the repository, make your changes and open a pull request describing what you changed and how you tested it. You keep your copyright and license your original code contributions under the same PolyForm terms.
