@@ -1,4 +1,8 @@
+import {downloadJSON} from "../download.js";
+
 const $ = id => document.getElementById(id);
+const hosted = document.body.hasAttribute("data-static");
+let cleanStatus = hosted ? "Project artwork" : "All changes saved";
 const supplies = {Equipment: "Equipment", Supplies: "Supplies", Kitchen: "Service fixtures"};
 const cook = ["Idle", "Cooking 1", "Cooking 2", "Ready 1", "Ready 2", "Burnt"];
 const shelf = ["Empty", "Soup", "Garden salad", "Burger", "Lettuce salad", "Panini", "Waffle"];
@@ -197,8 +201,8 @@ function refresh() {
     draw(button.firstChild, code, s, view, true, Number($("edges").value));
   });
   const count = dirtyKeys().length;
-  $("save-state").textContent = count ? count + " unsaved drawing" + (count === 1 ? "" : "s") : "All changes saved";
-  $("save").disabled = !count || busy;
+  $("save-state").textContent = count ? count + " unsaved drawing" + (count === 1 ? "" : "s") : cleanStatus;
+  $("save").disabled = (!hosted && !count) || busy;
   updateBrush();
   updatePixels();
 }
@@ -285,9 +289,49 @@ function endStroke(e) {
   refresh();
 }
 
+async function importDrawings() {
+  const file = $("file").files[0];
+  if (!file) return;
+  try {
+    const drawings = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+    if (!drawings || typeof drawings !== "object" || Array.isArray(drawings)) {
+      throw new Error("Choose a fixture-overrides.json file.");
+    }
+    for (const [id, rows] of Object.entries(drawings)) {
+      const [c, s, v] = id.split(".");
+      if (!/^[A-Z]\.\d+\.(compact|full)$/.test(id) || !catalog.fixtures[c]?.frames[s] ||
+          !Array.isArray(rows) || rows.length !== catalog.fixtures[c].frames[s][v].length ||
+          !rows.every(row => typeof row === "string" && /^[0-3]{16}$/.test(row))) {
+        throw new Error("Invalid drawing " + id);
+      }
+    }
+    if (dirtyKeys().length && !confirm("Replace all unsaved drawings with this file?")) return;
+    histories.clear();
+    retained.clear();
+    saved = drawings;
+    edits = {...saved};
+    cleanStatus = "Imported artwork";
+    showError("");
+    refresh();
+  } catch (error) {
+    showError("Import failed. " + error.message);
+  } finally {
+    $("file").value = "";
+  }
+}
+
 async function save() {
+  if (busy || stroke) return;
+  if (hosted) {
+    downloadJSON("fixture-overrides.json", edits);
+    saved = {...edits};
+    cleanStatus = "Exported artwork";
+    showError("");
+    refresh();
+    return;
+  }
   const keys = dirtyKeys();
-  if (busy || stroke || !keys.length) return;
+  if (!keys.length) return;
   busy = true;
   $("workspace").inert = true;
   $("save").disabled = true;
@@ -390,8 +434,16 @@ function bindControls() {
 
 async function init() {
   if (location.protocol === "file:") throw new Error("Run python .tools/story_editor.py --sprites from the project folder.");
-  const response = await fetch("/api/fixtures");
-  if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("Start the project server with python .tools/story_editor.py --sprites.");
+  if (hosted) {
+    $("save").textContent = "Export JSON";
+    $("import").hidden = false;
+    $("import").onclick = () => $("file").click();
+    $("file").onchange = importDrawings;
+  }
+  const response = await fetch(hosted ? "fixtures.json" : "/api/fixtures");
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(hosted ? "Could not load fixtures.json." : "Start the project server with python .tools/story_editor.py --sprites.");
+  }
   catalog = await response.json();
   if (!response.ok) throw new Error(catalog.error);
   saved = catalog.overrides;

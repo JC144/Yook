@@ -1,0 +1,98 @@
+name: Yook checks
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  checks:
+    # Regenerating the checked-in asset board uses Segoe UI and Consolas.
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [quick, all]
+    name: ${{ matrix.suite }} checks
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install test dependencies
+        run: python -m pip install Pillow==12.1.1 pyboy==2.7.0 numpy==2.4.2
+
+      - name: Check out GB Studio 4.3.2 and GBVM
+        if: matrix.suite == 'all'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: chrismaltby/gb-studio
+          ref: ccb891b2670134ba8237416772eea4ed09d34e1e
+          path: .tools/gb-studio-cli
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.suite == 'all'
+        with:
+          node-version: "22"
+      - name: Build GB Studio CLI
+        if: matrix.suite == 'all'
+        working-directory: .tools/gb-studio-cli
+        env:
+          NO_TYPE_CHECKING: "1"
+        run: |
+          corepack yarn install --immutable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run make:cli
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force .webpack
+          Copy-Item -Recurse out/cli .webpack/cli
+      - name: Install GBDK, BGB and Chromium
+        if: matrix.suite == 'all'
+        run: |
+          function Install-CheckedArchive($url, $hash, $destination) {
+            $zip = Join-Path $env:RUNNER_TEMP (Split-Path $url -Leaf)
+            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+            if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $hash) { throw "Checksum mismatch for $url" }
+            Expand-Archive -LiteralPath $zip -DestinationPath $destination
+          }
+          # GB Studio's fetch-deps uses a moving latest URL. Use the release matching its lockfile.
+          $tools = ".tools/gb-studio-cli/buildTools"
+          $lock = Get-Content "$tools/dependencies.lock" -Raw | ConvertFrom-Json
+          Install-CheckedArchive "https://github.com/gbdk-2020/gbdk-2020/releases/download/4.5.0/gbdk-win64.zip" $lock.gbdk.'win32-x64' "$tools/win32-x64"
+          Install-CheckedArchive "https://bgb.bircd.org/bgb166.zip" "975becaef2cdd0557be146314baf2462e922eb322f4744b891d0f59cd389ecba" ".tools/bgb"
+          python -m pip install playwright==1.62.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m playwright install chromium
+
+      - name: Run tests with assertions
+        shell: bash
+        run: |
+          unset PYTHONOPTIMIZE
+          set -o pipefail
+          if [[ "${{ matrix.suite }}" == all ]]; then
+            python .tools/check.py all 2>&1 | tee checks.log
+          else
+            python .tools/check.py 2>&1 | tee checks.log
+          fi
+      - name: Report results
+        if: always()
+        run: |
+          if (Test-Path checks.log) {
+            Select-String -Path checks.log -Pattern '^(\d+ passed, |FAILED |SKIPPED )' |
+              ForEach-Object { "    " + $_.Line } | Add-Content $env:GITHUB_STEP_SUMMARY
+          }
+      - name: Retain test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: yook-${{ matrix.suite }}-log
+          path: checks.log
+          retention-days: 14

@@ -10,8 +10,15 @@
 </head>
 <body>
   <header class="top">
+    <!-- site-nav -->
     <div class="brand"><canvas id="brand-icon" width="16" height="16" aria-hidden="true"></canvas><b>Yook</b><span>Sprite editor</span></div>
-    <div class="actions"><a href="../">Story editor</a><span id="save-state" role="status">Loading artwork…</span><button class="primary" id="save" disabled>Save to project</button></div>
+    <div class="actions">
+      <a href="../">Story editor</a>
+      <span id="save-state" role="status">Loading artwork…</span>
+      <button id="import" hidden>Import JSON</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+      <button class="primary" id="save" disabled>Save to project</button>
+    </div>
   </header>
   <p id="error" role="alert" hidden></p>
   <script>

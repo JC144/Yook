@@ -1,5 +1,6 @@
 import {json, loadSprites} from "./sprites.js";
 import {DraftStore} from "./drafts.js";
+import {downloadJSON} from "./download.js";
 import {expandStory, issuesFor, isWorktop, levelWallSkin, nameIssue, neighborMask, paintCell, rowsFor, usesRestaurantPlan} from "./model.js";
 
 const $ = id => document.getElementById(id);
@@ -485,12 +486,7 @@ function exportStory() {
         notice("Export needs a correction. " + issue.message);
         return;
     }
-    const url = URL.createObjectURL(new Blob([JSON.stringify(story, null, 2) + "\n"], {type:"application/json"}));
-    const a = make("a");
-    a.href = url;
-    a.download = "story.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJSON("story.json", story);
     notice("Exported story.json. Import it here to edit again, or pass it to the ROM build with --story.");
 }
 async function importFile(e) {

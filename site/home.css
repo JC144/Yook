@@ -1,0 +1,149 @@
+* { box-sizing: border-box; }
+:root {
+  --ink: #19253c;
+  --tomato: #cf3524;
+  --gold: #ffc545;
+  --paper: #fff3d4;
+  color: var(--ink);
+  font: 16px/1.5 "Segoe UI", Arial, sans-serif;
+  background: var(--paper);
+}
+.home {
+  margin: 0;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse at 29% 56%, #ffe1a0, transparent 48%),
+              radial-gradient(#ce882419 .8px, transparent .9px) 0 0 / 6px 6px;
+}
+.home::before, .home::after {
+  content: "";
+  height: 24px;
+  background: conic-gradient(var(--tomato) 25%, transparent 0 50%, var(--tomato) 0 75%, transparent 0) 0 0 / 24px 24px;
+}
+header, footer, main, header a, main a, button, .label { display: flex; align-items: center; }
+header, footer, main { width: min(1120px, 88%); margin: auto; }
+header, footer { padding-block: clamp(14px, 2.4svh, 24px); gap: 26px; font-weight: 700; }
+header { margin-top: 0; }
+.home .wordmark { font-size: 40px; margin: 0 auto 0 0; }
+.home .wordmark img { width: 44px; }
+a { text-decoration: none; color: inherit; }
+svg { width: 22px; height: 22px; }
+a:focus-visible, button:focus-visible { outline: 4px solid #1977a3; outline-offset: 5px; }
+.github, .download, button { gap: 9px; }
+.github:hover, .download:hover, button:hover { color: #a42518; }
+.language {
+  display: flex;
+  background: #fffaec;
+  border: 2px solid;
+  border-radius: 9px;
+  font-size: 14px;
+  padding: 3px;
+}
+.language a { border-radius: 5px; padding: 4px 11px; }
+.language a:hover { background: #ffe3a3; }
+.language a[aria-current] { background: var(--ink); color: var(--paper); }
+main {
+  justify-content: center;
+  gap: clamp(68px, 9vw, 130px);
+  padding-block: clamp(38px, 6svh, 90px);
+}
+.art { width: min(36vw, 53svh, 480px); position: relative; }
+.box {
+  container-type: inline-size;
+  background: #fff7dd;
+  transform: rotate(-7deg);
+  border: 3px solid;
+  border-radius: 7px;
+  box-shadow: -2px 3px #ae241a, -5px 6px #ad251b, -8px 9px #8f1b1a,
+              -10px 11px var(--ink), -20px 29px 20px -9px #79310d4d;
+}
+.box img { display: block; width: 100%; height: auto; border-radius: 0 0 4px 4px; }
+.box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #0002, transparent 1%, #fffb 1.5%, transparent 2.5%),
+              linear-gradient(122deg, #fff2 14%, transparent 36%);
+}
+.label { justify-content: space-between; padding: 3.2cqw 5cqw; }
+.label strong { font: italic 1000 5.6cqw/1 Arial, sans-serif; letter-spacing: -.07em; }
+.label i { display: inline-block; font: 6cqw/1 Lilita, sans-serif; transform: rotate(-8deg); color: #d32b3d; }
+.label i:nth-child(2) { color: #765599; transform: rotate(9deg); }
+.label i:nth-child(3) { color: #448146; }
+.label i:nth-child(4) { color: #e4a300; transform: rotate(8deg); }
+.label i:last-child { color: #297398; }
+.label span { border: .5cqw solid; border-radius: 6cqw; padding: .8cqw 2.4cqw; text-transform: uppercase; font: 3.7cqw/1 Lilita, sans-serif; }
+.spark {
+  position: absolute;
+  top: -6%;
+  left: -13%;
+  width: 8%;
+  aspect-ratio: 3/4;
+  background: var(--tomato);
+  clip-path: polygon(50% 0, 62% 36%, 100% 50%, 62% 63%, 50% 100%, 38% 63%, 0 50%, 38% 36%);
+}
+.spark:nth-of-type(2) { top: 5%; left: -17%; width: 5%; background: #e79c08; }
+.spark:last-child { top: 78%; left: 111%; background: #e79c08; }
+section { width: min(39vw, 415px); }
+.stars { font-size: 24px; line-height: 1; letter-spacing: .03em; color: var(--tomato); }
+h2 {
+  font: clamp(66px, 7.2vw, 100px)/1 Lilita, sans-serif;
+  margin: 8px 0 0;
+  letter-spacing: -.035em;
+  text-shadow: 0 .055em var(--gold);
+  transform: skew(-6deg);
+}
+p { margin: 20px 0 30px; font-size: clamp(17px, 1.5vw, 20px); font-weight: 500; text-wrap: balance; }
+main svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.choice {
+  gap: 16px;
+  background: var(--tomato);
+  color: #fff9e7;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  padding: 17px 24px;
+  font: clamp(23px, 2.3vw, 30px)/1.1 Lilita, sans-serif;
+  box-shadow: 0 5px var(--ink), inset 0 3px #fffae43b;
+  transition: transform .12s, box-shadow .12s;
+}
+.choice svg { width: 29px; height: 29px; }
+.choice::after {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border: solid;
+  border-width: 4px 4px 0 0;
+  transform: rotate(45deg);
+  margin-left: auto;
+}
+.editor { margin-top: 19px; background: #146761; }
+.choice:hover { transform: translateY(-2px); box-shadow: 0 7px var(--ink), inset 0 3px #fffae43b; }
+.choice:active { transform: translateY(4px); box-shadow: 0 1px var(--ink); }
+.download { width: fit-content; margin: 30px auto 0; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+footer { margin-bottom: 0; justify-content: space-between; border-top: 2px solid #a964292e; font-size: 14px; }
+button { background: none; padding: 4px 0; border: 0; font: inherit; cursor: pointer; color: inherit; }
+button svg { width: 24px; height: 24px; border-radius: 50%; padding: 5px; background: var(--ink); fill: var(--paper); }
+button[aria-pressed=true] svg { background: var(--tomato); }
+@media (max-width: 820px) {
+  header, footer { gap: 14px; padding-block: 12px; }
+  .home .wordmark { font-size: 32px; }
+  .home .wordmark img { width: 33px; }
+  .github { font-size: 14px; gap: 5px; }
+  .language a { padding-inline: 8px; }
+  main { flex-direction: column; padding: 22px 0 24px; gap: 32px; }
+  .art { width: min(56vw, 28svh, 300px); }
+  .spark:last-child { top: 50%; left: 115%; }
+  section { width: min(100%, 405px); text-align: center; }
+  .stars { display: none; }
+  h2 { font-size: clamp(50px, 13vw, 68px); }
+  p { font-size: 16px; margin: 13px 0 22px; }
+  .choice { padding: 13px 18px; font-size: 23px; }
+  .choice svg { width: 25px; height: 25px; }
+  .download { margin-top: 24px; }
+}
+@media (max-width: 380px) {
+  header { gap: 10px; }
+  .github svg { display: none; }
+  .language a { padding-inline: 6px; }
+}

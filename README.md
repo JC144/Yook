@@ -17,7 +17,8 @@ Run the kitchen solo or share it with a friend over a Link Cable. The game comes
 3. [Build the game](#build-the-game) 
 4. [Play together](#play-together) 
 5. [Make a kitchen](#make-a-kitchen) 
-6. [License and contributions](#license-and-contributions)
+6. [Publish the website](#publish-the-website)
+7. [License and contributions](#license-and-contributions)
 
 Open `docs/index.html` in a browser to read the illustrated booklet offline in English or French. Choose **Print** for individual pages or a foldable booklet.
 
@@ -30,7 +31,7 @@ Open `Yook-en.gbc` or `Yook-fr.gbc` in a Game Boy Color emulator such as BGB. If
 
 ## Instructions
 
-You can read the [fun old school booklet](https://jc.vasselon.com/Yook) or just give a peak to following information:
+Open the [Yook website](https://jc.vasselon.com/Yook/) and choose **Game manual** for the illustrated English or French booklet.
 
 Press **START** and choose **STORY → FAST-FOOD → LEVEL 1**. Use **← / →** to browse, **A** to confirm and **B** to go back.
 
@@ -108,7 +109,7 @@ Use **DUPLICATE** before changing a published kitchen if you want to keep its re
 
 ### In a browser
 
-Run the following command from the repository root with Python 3.9 or newer. The Story editor opens in your browser.
+Choose **Story editor** on the [Yook website](https://jc.vasselon.com/Yook/). To edit a local checkout, run this command from the repository root with Python 3.9 or newer.
 
 ```sh
 python .tools/story_editor.py
@@ -133,7 +134,9 @@ To make it the default campaign, replace [story-editor/story.json](story-editor/
 
 </details>
 
-For pixel art, open **Sprite editor** or run `python .tools/story_editor.py --sprites` with Pillow installed. Edit the [appliances and supplies](story-editor/kitchen-asset-board.png) in both views. **Save to project** writes to [fixture-overrides.json](story-editor/fixture-overrides.json). Rebuild to see the changes in the game.
+For pixel art, open **Sprite editor** and edit the [appliances and supplies](story-editor/kitchen-asset-board.png) in both views. On the website, **Export JSON** downloads `fixture-overrides.json`. Export before leaving and use **Import JSON** to continue later. To use the drawings in a build, place the file in `story-editor/` after backing up any local overrides.
+
+To save directly to the project, run `python .tools/story_editor.py --sprites` with Pillow installed. **Save to project** writes to [fixture-overrides.json](story-editor/fixture-overrides.json). Rebuild to see the changes in the game.
 
 ## Build the game
 
@@ -154,6 +157,22 @@ If an update stops midway, close any emulator using those files and leave `.yook
 If the CLI is installed elsewhere, use `python .tools/build_roms.py --cli "path/to/gb-studio-cli.js"`. You can also open [Yook.gbsproj](Yook.gbsproj) in **GB Studio 4.3.2** to explore the scenes and export the French version.
 
 See [AGENTS.md](AGENTS.md) for a guide to the code, asset generation, tests and local releases.
+
+## Publish the website
+
+Under **Settings → Pages → Build and deployment**, set [Source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) to **GitHub Actions**. The [Yook Pages workflow](.github/workflows/pages.yml) builds, tests and publishes the site on a push to `main`. You can also run it from **Actions → Yook Pages → Run workflow** on `main`.
+
+The site includes the home page, the booklet at `docs/` and both editors under `story-editor/`. It works at the domain root or under a project path such as `/Yook/`. Only the generated site is published. Visitors need no local server or build tools.
+
+To preview the same files locally, run these commands from the repository root and open [localhost:8000](http://localhost:8000/).
+
+```sh
+python -m pip install Pillow
+python site/build.py --output build/site
+python -m http.server 8000 --bind 127.0.0.1 --directory build/site
+```
+
+Use a new or empty output directory for each build. With [Playwright and Chromium installed](AGENTS.md#build-and-verification), run `python tests/check_site.py` to test a fresh build under `/Yook/`.
 
 ## License and contributions
 
